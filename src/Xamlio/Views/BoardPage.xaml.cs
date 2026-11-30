@@ -54,7 +54,6 @@ namespace Xamlio.Views
     {
         private const string DisabledCatalogsKey =
             "boardDisabledCatalogs";
-
         private readonly ObservableCollection<CatalogRow> _catalogs =
             new ObservableCollection<CatalogRow>();
 
@@ -167,6 +166,15 @@ namespace Xamlio.Views
 
             if (gamepad == null)
                 return;
+
+            if (App.IsModalDialogOpen)
+            {
+                _verticalInputHeld = false;
+                _horizontalInputHeld = false;
+                _menuInputHeld = false;
+                _backInputHeld = false;
+                return;
+            }
 
             var reading =
                 gamepad.GetCurrentReading();
@@ -311,8 +319,13 @@ namespace Xamlio.Views
                 else
                 {
                     RebuildMenus();
-                    ShowVisibleCatalogs();
+                    // Let the MOTD dialog claim focus before restoring the
+                    // catalog selection behind it.
+                    ShowVisibleCatalogs(false);
                 }
+
+                Loading.IsActive = false;
+                Loading.Visibility = Visibility.Collapsed;
             }
             catch (Exception ex)
             {

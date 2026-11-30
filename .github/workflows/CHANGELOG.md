@@ -1,71 +1,59 @@
-### Playback and stability
+### MOTD and startup experience
 
-- Added safer chapter seeking with queued/latest-wins seek handling.
-- Prevented failed MKV seeks from being mistaken for episode completion.
-- Prevented false `EndReached` events after failed chapter seeks from starting the next episode.
-- Added visible seek status and error messages below the loading indicator.
-- Added explicit player teardown when leaving playback, including preload cancellation and LibVLC disposal.
-- Added next-episode stream preparation without creating a second media player or starting playback.
-- Disabled hardware decoding by default for improved Xbox stability.
-- Added memory diagnostics using the UWP app memory report.
+- Added startup MOTD loading before the interactive shell is available.
+- Added remote MOTD loading with cached and embedded offline fallbacks.
+- Added support for MOTD titles, text, and optional images.
+- Added a modal MOTD popup that requires pressing A on Dismiss.
+- Added MOTD dismissal persistence by message ID.
+- Added a packaged MOTD example and artwork asset for offline testing.
 
-### Episode browsing and artwork
+### Addon management
 
-- Added episode thumbnails and descriptions to the episode selector.
-- Added automatic selection of the first season that is not fully watched.
-- Added optional blurring for unwatched episode artwork in the episode selector and stream selector.
-- Added episode artwork and descriptions to the stream-selection sidebar.
-- Enlarged and repositioned the stream selector sidebar below the watched controls.
-- Aligned the source filter with the full stream list.
-- Added optional TMDB backgrounds using the existing IMDb ID.
-- Added TMDB API-key configuration in Settings.
-- Added fallback to metadata artwork when TMDB is unavailable.
+- Added a dedicated Addons page for adding, filtering, configuring, and removing addons.
+- Added addon category filtering for catalogs, metadata, streams, subtitles, and other resources.
+- Added configurable-addon detection from manifest behavior hints and a Configure action.
+- Separated Configure and Remove actions so addons without configuration pages can still be removed.
+- Kept repository default addons read-only.
+- Added protection for account-provided addons, with an opt-in setting for modifying installed addons.
+- Added addon replacement by matching the addon domain and disabling the replaced installed entry.
+- Added addon logo handling for raster and SVG sources, including the Absolute Cinema compatibility asset.
+- Added addon logo diagnostics for source creation, successful loads, and image failures.
+- Moved installed-addon modification control into Settings while removing duplicate addon management controls from Settings.
 
-### Audio and subtitles
+### Player stability and graphics
 
-- Added preferred audio language settings.
-- Added preferred subtitle language settings.
-- Added an option to enable preferred subtitles by default.
-- Added optional Signs and Songs subtitle preference.
-- Reduced subtitle loading to the preferred track by default.
-- Added on-demand loading for additional subtitle tracks.
-- Added subtitle track refresh after selection so the current cue appears immediately.
-- Added audio and subtitle diagnostics while switching tracks.
+- Replaced the LibVLC video surface integration with a Vortice-backed Direct3D 11 composition swap chain.
+- Added explicit swap-chain detachment, device flushing, and surface cleanup during navigation and disposal.
+- Added swap-chain recreation and WARP fallback when graphics updates or device operations fail.
+- Added graphics-device, swap-chain, and local/non-local video-memory diagnostics.
+- Added high graphics-memory detection and recovery logging.
+- Added a playback policy that uses software decoding/WARP for HEVC streams and hardware decoding for other streams when available.
+- Added HDR suppression when graphics memory is under pressure.
+- Added codec hints from stream metadata and filenames to guide the decoding policy.
+- Added safer EOF handling with callback logging, duplicate-completion protection, and bounded watch-state/next-episode requests.
+- Added clean return behavior after playback completion when no next episode is available.
+- Added managed-memory collection and additional player lifecycle diagnostics after playback disposal.
 
-### Xbox controls and player interface
+### Audio and player controls
 
-- D-pad left/right now remains available for player UI focus navigation.
-- Bumpers navigate backward and forward by chapter.
-- Chapter Back now targets the previous chapter boundary instead of the current chapter start.
-- Added chapter diagnostics with current and target chapter information.
-- Updated player controls with Segoe MDL2 Assets icons.
-- Updated the audio control to use the globe icon.
-- Added a next-episode button when another episode is available.
+- Added an in-player volume button and slider.
+- Added an optional setting to raise volume above 100%, up to 200%, with an audio clipping/distortion warning.
+- Added X/Y controller volume adjustments in 5% steps.
+- Added a fading on-screen volume indicator.
+- Kept volume controls disabled while audio passthrough is active.
 
-### Diagnostics and privacy
+### Stream selection and navigation
 
-- Replaced direct debug output with rotating app log files in the app LocalState folder.
-- Redacted authentication keys and sensitive extension URL data from API diagnostics.
-- API response logs now record status and byte counts instead of full response bodies.
-- Added LibVLC decoder, seek, subtitle, preload, lifecycle, and memory diagnostics.
-- Added memory budget warnings at 80% and critical warnings at 90% of the reported limit.
+- Added stream capability labels for streams that work well with the player, may have playback issues, open an external website, or are not playable torrents.
+- Added direct-link and external-link detection so WatchHub-style website links are identified separately from video streams.
+- Added codec metadata propagation from stream selection into playback.
+- Moved Search after Library and before Calendar in the main navigation.
+- Added the Addons page to the main navigation.
 
-### Build and release improvements
+### Settings and controller navigation
 
-- GitHub releases now use unique version tags and preserve previous builds.
-- Added Microsoft Store download link and badge to every release.
-- Moved release notes into `.github/workflows/CHANGELOG.md` so future releases can update the changelog independently of the workflow.
-### Xamlio 1.0.28.0 — Release reminders and calendar
-
-- Added release reminders for shows and movies.
-- Added scheduled Windows toast notifications.
-- Added toast activation deep links to show/movie detail pages.
-- Added Calendar navigation with Month, Week, and Day views.
-- Sorted reminders by release date and time.
-- Added poster artwork to calendar entries with fallback placeholders.
-- Added a diagnostic logging toggle.
-- Disabled the player memory viewer and test notifications when logging is disabled.
-- Added “Save log as…” export through the Xbox file picker.
-- Improved Xbox toast activation while the app is open or closed.
-- Preserved MPV player work separately; it is not included in this Xamlio build.
-
+- Grouped Settings into account, playback, metadata, subtitles and audio, display, diagnostics, notifications, and addon categories.
+- Updated Settings controller navigation to follow the visual control order one item at a time.
+- Suppressed duplicate XAML gamepad navigation and added D-pad input debouncing.
+- Added settings for volume boost and installed-addon modification.
+- Kept memory diagnostics and test-notification controls grouped under diagnostics and notifications.

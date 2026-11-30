@@ -210,6 +210,13 @@
                                     Text="{Binding AddonName}"
                                     FontSize="13"
                                     Foreground="{Binding MutedBrush}" />
+
+                                <TextBlock
+                                    Text="{Binding PlaybackStatus}"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Foreground="{Binding PlaybackStatusBrush}"
+                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </Grid>
                     </DataTemplate>

@@ -17,9 +17,10 @@
         SelectionChanged="Nav_SelectionChanged">
         <NavigationView.MenuItems>
             <NavigationViewItem Content="Board" Tag="board" Icon="Home" IsTabStop="False" />
-            <NavigationViewItem Content="Search" Tag="search" Icon="Find" IsTabStop="False" />
             <NavigationViewItem Content="Library" Tag="library" Icon="Library" IsTabStop="False" />
+            <NavigationViewItem Content="Search" Tag="search" Icon="Find" IsTabStop="False" />
             <NavigationViewItem Content="Calendar" Tag="calendar" Icon="Calendar" IsTabStop="False" />
+            <NavigationViewItem Content="Addons" Tag="addons" Icon="Download" IsTabStop="False" />
             <NavigationViewItem Content="Settings" Tag="settings" Icon="Setting" IsTabStop="False" />
 
             <NavigationViewItem

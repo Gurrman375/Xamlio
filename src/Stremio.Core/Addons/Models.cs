@@ -17,9 +17,16 @@ namespace Stremio.Core.Addons
         [JsonProperty("types")] public List<string> Types { get; set; } = new List<string>();
         [JsonProperty("idPrefixes")] public List<string> IdPrefixes { get; set; }
         [JsonProperty("catalogs")] public List<CatalogDescriptor> Catalogs { get; set; } = new List<CatalogDescriptor>();
+        [JsonProperty("behaviorHints")] public AddonBehaviorHints BehaviorHints { get; set; }
 
         // Each entry is either a plain string ("stream") or an object with its own types/idPrefixes.
         [JsonProperty("resources")] public List<JToken> Resources { get; set; } = new List<JToken>();
+    }
+
+    public class AddonBehaviorHints
+    {
+        [JsonProperty("configurable")] public bool Configurable { get; set; }
+        [JsonProperty("configurationRequired")] public bool ConfigurationRequired { get; set; }
     }
 
     public class CatalogDescriptor

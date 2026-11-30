@@ -4,9 +4,14 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Stremio.Core.Api;
+using Stremio.Core.Settings;
 using Xamlio.Services;
+using Windows.Gaming.Input;
+using Windows.System;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
 using Windows.Storage.Pickers;
@@ -36,16 +41,175 @@ namespace Xamlio.Views
 
         private bool _initializing;
         private CancellationTokenSource _qrLoginCts;
+        private readonly DispatcherTimer _gamepadTimer;
+        private GamepadButtons _previousButtons;
+        private DateTime _lastFocusMoveUtc = DateTime.MinValue;
 
         public SettingsPage()
         {
             InitializeComponent();
+            _gamepadTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(50)
+            };
+            _gamepadTimer.Tick += GamepadTimer_Tick;
         }
 
-        protected override async void OnNavigatedTo(
+        private void GamepadTimer_Tick(object sender, object e)
+        {
+            var gamepad = Gamepad.Gamepads.FirstOrDefault();
+            if (gamepad == null)
+                return;
+
+            var buttons = gamepad.GetCurrentReading().Buttons;
+
+            if (Pressed(buttons, GamepadButtons.DPadDown))
+                MoveSettingsFocus(1);
+
+            if (Pressed(buttons, GamepadButtons.DPadUp))
+                MoveSettingsFocus(-1);
+
+            _previousButtons = buttons;
+        }
+
+        // Windows may also translate the same Xbox D-pad press into a XAML
+        // focus-navigation event. The Gamepad polling loop owns navigation on
+        // this page, so suppress only the duplicate framework event. ComboBox
+        // dropdowns retain their normal directional navigation.
+        private void SuppressDefaultGamepadNavigation(
+            CoreDispatcher sender,
+            AcceleratorKeyEventArgs e)
+        {
+            if (e.EventType != CoreAcceleratorKeyEventType.KeyDown)
+                return;
+
+            if (Gamepad.Gamepads.Count == 0)
+                return;
+
+            var isVerticalNavigation =
+                e.VirtualKey == VirtualKey.GamepadDPadDown ||
+                e.VirtualKey == VirtualKey.GamepadDPadUp ||
+                e.VirtualKey == VirtualKey.Down ||
+                e.VirtualKey == VirtualKey.Up;
+
+            if (!isVerticalNavigation)
+            {
+                return;
+            }
+
+            var focusedCombo = FocusManager.GetFocusedElement() as ComboBox;
+            if (focusedCombo != null && focusedCombo.IsDropDownOpen)
+                return;
+
+            e.Handled = true;
+        }
+
+        private bool Pressed(
+            GamepadButtons current,
+            GamepadButtons button)
+        {
+            return current.HasFlag(button) &&
+                !_previousButtons.HasFlag(button);
+        }
+
+        private void MoveSettingsFocus(int direction)
+        {
+            if ((DateTime.UtcNow - _lastFocusMoveUtc).TotalMilliseconds < 250)
+                return;
+
+            var focusedCombo = FocusManager.GetFocusedElement() as ComboBox;
+            if (focusedCombo != null && focusedCombo.IsDropDownOpen)
+            {
+                return;
+            }
+
+            var controls = GetSettingsFocusableControls();
+            if (controls.Count == 0)
+                return;
+
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            var index = controls.FindIndex(control =>
+                ReferenceEquals(control, focused) ||
+                IsDescendantOf(focused, control));
+            if (index < 0)
+            {
+                var first = controls[direction > 0 ? 0 : controls.Count - 1];
+                _lastFocusMoveUtc = DateTime.UtcNow;
+                first.Focus(FocusState.Keyboard);
+                return;
+            }
+
+            var nextIndex = index + direction;
+            if (nextIndex < 0 || nextIndex >= controls.Count)
+                return;
+
+            _lastFocusMoveUtc = DateTime.UtcNow;
+            controls[nextIndex].Focus(FocusState.Keyboard);
+        }
+
+        private static bool IsDescendantOf(
+            DependencyObject element,
+            DependencyObject ancestor)
+        {
+            var current = element;
+            while (current != null)
+            {
+                if (ReferenceEquals(current, ancestor))
+                    return true;
+                current = Windows.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
+            }
+
+            return false;
+        }
+
+        private List<Control> GetSettingsFocusableControls()
+        {
+            var controls = new List<Control>
+            {
+                Email,
+                Password,
+                LoginButton,
+                QrLoginButton,
+                CancelQrLoginButton,
+                LogoutButton,
+                ServerUrl,
+                TmdbApiKey,
+                BlurUnwatchedEpisodeImages,
+                SubtitleLang,
+                AudioLang,
+                SubtitlesEnabled,
+                PreferSignsAndSongs,
+                Passthrough,
+                VolumeBoost,
+                MatchDisplay,
+                TvSafeMarginsToggle,
+                LoggingEnabled,
+                ShowMemoryUsage,
+                SaveLogButton,
+                ReleaseReminders,
+                TestReleaseNotificationButton,
+                AllowAddonModification
+            };
+
+            return controls
+                .Where(control => control != null &&
+                    control.Visibility == Visibility.Visible &&
+                    control.IsEnabled &&
+                    control.IsTabStop)
+                .ToList();
+        }
+
+        protected override void OnNavigatedTo(
             NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);
+            _previousButtons = default(GamepadButtons);
+            _lastFocusMoveUtc = DateTime.MinValue;
+            _gamepadTimer.Start();
+
+            if (Window.Current?.CoreWindow?.Dispatcher != null)
+                Window.Current.CoreWindow.Dispatcher.AcceleratorKeyActivated +=
+                    SuppressDefaultGamepadNavigation;
 
             var settings = AppServices.Settings;
 
@@ -80,6 +244,9 @@ namespace Xamlio.Views
             Passthrough.IsOn =
                 settings.AudioPassthrough;
 
+            VolumeBoost.IsOn =
+                settings.VolumeBoostEnabled;
+
             MatchDisplay.IsOn =
                 settings.MatchDisplayMode;
 
@@ -92,19 +259,27 @@ namespace Xamlio.Views
             ReleaseReminders.IsOn =
                 settings.ReleaseRemindersEnabled;
 
+            AllowAddonModification.IsOn =
+                settings.AllowInstalledAddonModification;
+
             _initializing = false;
 
             UpdateAccount();
 
-            await AppServices.EnsureAddonsLoadedAsync();
-
-            RefreshAddons();
         }
 
         protected override void OnNavigatedFrom(
             NavigationEventArgs e)
         {
             _qrLoginCts?.Cancel();
+            _gamepadTimer.Stop();
+            _previousButtons = default(GamepadButtons);
+            _lastFocusMoveUtc = DateTime.MinValue;
+
+            if (Window.Current?.CoreWindow?.Dispatcher != null)
+                Window.Current.CoreWindow.Dispatcher.AcceleratorKeyActivated -=
+                    SuppressDefaultGamepadNavigation;
+
             base.OnNavigatedFrom(e);
         }
 
@@ -139,14 +314,6 @@ namespace Xamlio.Views
                     : "";
         }
 
-        private void RefreshAddons()
-        {
-            AddonList.ItemsSource =
-                AppServices.Addons.Addons
-                    .Select(addon => addon.Manifest)
-                    .ToList();
-        }
-
         private async void Login_Click(
             object sender,
             RoutedEventArgs e)
@@ -179,7 +346,6 @@ namespace Xamlio.Views
                     AppServices.Addons.Addons.Count +
                     " addon(s) loaded from your account.";
 
-                RefreshAddons();
             }
             catch (StremioApiException ex)
             {
@@ -224,7 +390,6 @@ namespace Xamlio.Views
 
             await AppServices.ReloadAddonsAsync();
 
-            RefreshAddons();
         }
 
         private void ServerUrl_LostFocus(
@@ -375,6 +540,17 @@ namespace Xamlio.Views
             }
         }
 
+        private void VolumeBoost_Toggled(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!_initializing)
+            {
+                AppServices.Settings.VolumeBoostEnabled =
+                    VolumeBoost.IsOn;
+            }
+        }
+
         private void MatchDisplay_Toggled(
             object sender,
             RoutedEventArgs e)
@@ -414,64 +590,23 @@ namespace Xamlio.Views
             ReleaseReminderService.RefreshScheduledNotifications();
         }
 
+        private void AllowAddonModification_Toggled(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (_initializing)
+                return;
+
+            AppServices.Settings.AllowInstalledAddonModification =
+                AllowAddonModification.IsOn;
+        }
+
         private void TestReleaseNotification_Click(
             object sender,
             RoutedEventArgs e)
         {
             ReleaseReminderStatus.Text =
                 ReleaseReminderService.SendTestNotification();
-        }
-
-        private async void AddAddon_Click(
-            object sender,
-            RoutedEventArgs e)
-        {
-            var url =
-                AddonUrl.Text.Trim();
-
-            if (url.Length == 0)
-                return;
-
-            AddonStatus.Text =
-                "Checking addon...";
-
-            try
-            {
-                var manifest =
-                    await AppServices.Addons.Client
-                        .GetManifestAsync(url);
-
-                if (manifest == null)
-                {
-                    AddonStatus.Text =
-                        "That URL didn't return an addon manifest.";
-
-                    return;
-                }
-
-                var urls =
-                    AppServices.Settings.ExtraAddonUrls;
-
-                urls.Add(url);
-
-                AppServices.Settings.ExtraAddonUrls =
-                    urls;
-
-                await AppServices.ReloadAddonsAsync();
-
-                RefreshAddons();
-
-                AddonUrl.Text = "";
-
-                AddonStatus.Text =
-                    "Added " + manifest.Name + ".";
-            }
-            catch (Exception ex)
-            {
-                AddonStatus.Text =
-                    "Couldn't add addon: " +
-                    ex.Message;
-            }
         }
 
         private async void QrLogin_Click(
@@ -563,8 +698,6 @@ namespace Xamlio.Views
                         Visibility.Collapsed;
 
                     UpdateAccount();
-                    RefreshAddons();
-
                     break;
                 }
             }
@@ -596,5 +729,6 @@ namespace Xamlio.Views
 
             QrLoginStatus.Text = "";
         }
+
     }
 }

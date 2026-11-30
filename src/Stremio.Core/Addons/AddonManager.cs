@@ -87,9 +87,9 @@ namespace Stremio.Core.Addons
                 }
             }
 
-            var urls = new List<string>();
-            if (addons.Count == 0)
-                urls.AddRange(AppSettings.DefaultAddonUrls);
+            // Repository defaults are always available. Account collections may omit
+            // one of them, and the defaults are read-only in the Xamlio UI.
+            var urls = new List<string>(AppSettings.DefaultAddonUrls);
             urls.AddRange(_settings.ExtraAddonUrls);
 
             var known = new HashSet<string>(addons.Select(a => a.TransportUrl), StringComparer.OrdinalIgnoreCase);
@@ -106,6 +106,22 @@ namespace Stremio.Core.Addons
                 }
             })).ConfigureAwait(false);
             addons.AddRange(fetched.Where(a => a != null));
+
+            var disabledUrls = new HashSet<string>(
+                _settings.DisabledAddonUrls ?? new List<string>(),
+                StringComparer.OrdinalIgnoreCase);
+            var removedDefaultUrls = disabledUrls
+                .Where(AppSettings.IsDefaultAddonUrl)
+                .ToList();
+            foreach (var defaultUrl in removedDefaultUrls)
+                disabledUrls.Remove(defaultUrl);
+
+            if (removedDefaultUrls.Count > 0)
+                _settings.DisabledAddonUrls = disabledUrls.ToList();
+
+            addons = addons
+                .Where(a => a != null && !disabledUrls.Contains(a.TransportUrl))
+                .ToList();
 
             Addons = addons;
         }

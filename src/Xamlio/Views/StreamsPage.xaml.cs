@@ -274,10 +274,38 @@ namespace Xamlio.Views
                 LooksHdr =
                     text.Contains("HDR") ||
                     text.Contains("DOLBY VISION") ||
-                    text.Contains(" DV")
+                    text.Contains(" DV"),
+                CodecHint = GetVideoCodecHint(stream)
             };
 
             ShellPage.ShowPlayer(playerArgs);
+        }
+
+        private static string GetVideoCodecHint(Stream stream)
+        {
+            if (stream == null)
+                return null;
+
+            var text = ((stream.Name ?? "") + " " +
+                (stream.Title ?? "") + " " +
+                (stream.Description ?? "") + " " +
+                (stream.BehaviorHints?.Filename ?? "")).ToUpperInvariant();
+
+            if (text.Contains("HEVC") || text.Contains("H.265") ||
+                text.Contains("H265") || text.Contains("X265") ||
+                text.Contains("X.265"))
+            {
+                return "hevc";
+            }
+
+            if (text.Contains("H.264") || text.Contains("H264") ||
+                text.Contains("AVC") || text.Contains("X264") ||
+                text.Contains("X.264"))
+            {
+                return "h264";
+            }
+
+            return null;
         }
 
         private string GetCurrentBackground()
@@ -697,7 +725,9 @@ namespace Xamlio.Views
                 _visibleStreams.Add(
                     new StreamListItem(
                         stream,
-                        RequiresServer(stream, server)));
+                        RequiresServer(stream, server),
+                        !StreamResolver.IsPlayable(stream, server) &&
+                        !string.IsNullOrWhiteSpace(stream.InfoHash)));
             }
         }
 
@@ -765,6 +795,14 @@ namespace Xamlio.Views
 
         public bool RequiresServer { get; }
 
+        public bool NotPlayableTorrent { get; }
+
+        public bool IsExternalLink =>
+            !StreamResolver.IsDirect(Stream) &&
+            Uri.TryCreate(Stream.ExternalUrl, UriKind.Absolute, out var externalUri) &&
+            (string.Equals(externalUri.Scheme, "http", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(externalUri.Scheme, "https", StringComparison.OrdinalIgnoreCase));
+
         public string Name =>
             Stream.Name ?? "";
 
@@ -773,6 +811,40 @@ namespace Xamlio.Views
 
         public string AddonName =>
             Stream.AddonName ?? "Unknown";
+
+        public string PlaybackStatus
+        {
+            get
+            {
+                if (NotPlayableTorrent)
+                    return "Not playable torrent";
+
+                if (StreamResolver.IsDirect(Stream))
+                    return "Works great with player";
+
+                if (IsExternalLink)
+                    return "Opens external website";
+
+                return "May have issues with player";
+            }
+        }
+
+        public Brush PlaybackStatusBrush
+        {
+            get
+            {
+                if (NotPlayableTorrent)
+                    return new SolidColorBrush(Colors.Red);
+
+                if (StreamResolver.IsDirect(Stream))
+                    return new SolidColorBrush(Colors.Green);
+
+                if (IsExternalLink)
+                    return new SolidColorBrush(Colors.DeepSkyBlue);
+
+                return new SolidColorBrush(Colors.Yellow);
+            }
+        }
 
         public string LockIcon =>
             RequiresServer ? "🔒" : "";
@@ -799,10 +871,12 @@ namespace Xamlio.Views
 
         public StreamListItem(
             Stream stream,
-            bool requiresServer)
+            bool requiresServer,
+            bool notPlayableTorrent)
         {
             Stream = stream;
             RequiresServer = requiresServer;
+            NotPlayableTorrent = notPlayableTorrent;
         }
 
         private static Brush GetBrush(

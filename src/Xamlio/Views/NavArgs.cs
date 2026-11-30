@@ -37,6 +37,8 @@ namespace Xamlio.Views
 
         // Taken from the stream's name/title; libVLC 3 doesn't report the transfer function.
         public bool LooksHdr { get; set; }
+        // Best-effort codec hint from stream metadata, used to avoid D3D11VA for HEVC.
+        public string CodecHint { get; set; }
         public string AddonName { get; set; }
         public string AddonUrl { get; set; }
         public string StreamTitle { get; set; }

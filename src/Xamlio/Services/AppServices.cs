@@ -23,12 +23,14 @@ namespace Xamlio.Services
             Settings = new AppSettings(new LocalSettingsStore());
             Api = new StremioApi(Http);
             Addons = new AddonManager(new AddonClient(Http), Api, Settings);
+            Motd = new MotdService(Http);
         }
 
         public static HttpClient Http { get; }
         public static AppSettings Settings { get; }
         public static StremioApi Api { get; }
         public static AddonManager Addons { get; }
+        public static MotdService Motd { get; }
 
         public static async Task<List<string>> GetTmdbBackgroundsAsync(
             string imdbId, string fallback)

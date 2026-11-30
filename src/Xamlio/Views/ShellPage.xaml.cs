@@ -272,6 +272,9 @@ namespace Xamlio.Views
                 case "calendar":
                     page = typeof(CalendarPage);
                     break;
+                case "addons":
+                    page = typeof(AddonsPage);
+                    break;
                 case "settings":
                     page = typeof(SettingsPage);
                     break;

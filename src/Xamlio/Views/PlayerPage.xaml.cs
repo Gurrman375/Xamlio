@@ -7,8 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Stremio.Core.Addons;
 using Stremio.Core.Streaming;
-using LibVLCSharp.Platforms.Windows;
 using LibVLCSharp.Shared;
+using Xamlio.Controls;
 using Xamlio.Services;
 using Windows.System.Display;
 using Windows.System;
@@ -17,6 +17,7 @@ using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media.Animation;
 using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
 using Windows.Gaming.Input;
@@ -37,6 +38,8 @@ namespace Xamlio.Views
         private readonly DispatcherTimer _overlayTimer = new DispatcherTimer { Interval = OverlayTimeout };
         private readonly DispatcherTimer _transientMessageTimer =
             new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        private readonly DispatcherTimer _volumeOverlayTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         private readonly DisplayRequest _displayRequest = new DisplayRequest();
         private PlayerArgs _args;
         private LibVLC _libVlc;
@@ -54,6 +57,10 @@ namespace Xamlio.Views
         private bool _resumeApplied;
         private bool _completionHandled;
         private string _lastLibVlcError;
+        private DateTime _lastGraphicsDiagnosticsUtc = DateTime.MinValue;
+        private bool _graphicsRecoveryInProgress;
+        private bool _forceSoftwareDecoding;
+        private bool _disableHdrForMemory;
         private bool _audioSwitchPending;
         private int _audioSwitchRequest;
         private DateTime _audioSwitchStartedUtc;
@@ -76,6 +83,7 @@ namespace Xamlio.Views
         private bool _isDisposing;
         private bool _transientMessageVisible;
         private bool _playbackStarted;
+        private bool _updatingVolume;
 
         private bool HasPlayback => _player != null;
         private bool PlaybackIsPlaying => _player != null && _player.IsPlaying;
@@ -86,6 +94,7 @@ namespace Xamlio.Views
         private const long PlaybackSaveIntervalMs = 5000;
         private const long ServerSyncIntervalMs = 60000;
         private const string PlaybackStatePrefix = "playbackState:";
+        private const double HighGraphicsMemoryPercent = 80.0;
 
         public PlayerArgs CurrentArgs => _args;
 
@@ -106,6 +115,7 @@ namespace Xamlio.Views
                 if (!_isDisposing)
                     ErrorText.Visibility = Visibility.Collapsed;
             };
+            _volumeOverlayTimer.Tick += VolumeOverlayTimer_Tick;
             _gamepadTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(50)
@@ -128,9 +138,18 @@ namespace Xamlio.Views
             _isDisposing = false;
             _args = (PlayerArgs)e.Parameter;
             LogAppMemory("navigated-to");
+            Video.LogGraphicsDiagnostics("navigated-to");
             _resumeTimeMs = LoadSavedPlaybackTime(_args?.VideoId);
             _resumeApplied = false;
             _completionHandled = false;
+            _lastGraphicsDiagnosticsUtc = DateTime.MinValue;
+            _graphicsRecoveryInProgress = false;
+            _disableHdrForMemory = false;
+            _forceSoftwareDecoding = IsHevcCodec(_args?.CodecHint);
+            Video.PreferWarp = _forceSoftwareDecoding;
+            AppLog.WriteLine("[PlaybackPolicy] codecHint=" + (_args?.CodecHint ?? "unknown") +
+                ", softwareDecoding=" + _forceSoftwareDecoding +
+                ", preferWarp=" + Video.PreferWarp);
             _playbackStarted = false;
             _subpictureHeapFullHandled = false;
             _nextEpisode = null;
@@ -155,6 +174,7 @@ namespace Xamlio.Views
             _gamepadTimer.Start();
             _clockTimer.Start();
             _suppressGamepadA = false;
+            UpdateVolumeControls();
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -162,6 +182,7 @@ namespace Xamlio.Views
             _isDisposing = true;
             AppLog.WriteLine("[PlayerLifecycle] navigated-from, disposing playback resources");
             LogAppMemory("before-dispose");
+            Video.LogGraphicsDiagnostics("before-player-dispose");
             SavePlaybackPosition("navigated-from", true);
             _lifecycleCancellation?.Cancel();
             _lifecycleCancellation?.Dispose();
@@ -174,7 +195,10 @@ namespace Xamlio.Views
             _additionalSubtitlesLoading = false;
             _overlayTimer.Stop();
             _transientMessageTimer.Stop();
+            _volumeOverlayTimer.Stop();
             _transientMessageVisible = false;
+            VolumeOverlay.Visibility = Visibility.Collapsed;
+            VolumeOverlay.Opacity = 0;
             try { _displayRequest.RequestRelease(); } catch (Exception) { }
 
             var player = _player;
@@ -218,13 +242,87 @@ namespace Xamlio.Views
             {
                 AppLog.WriteLine("[PlayerLifecycle] LibVLC.Dispose failed: " + ex.Message);
             }
+            LogAppMemory("after-player-dispose");
+            Video.LogGraphicsDiagnostics("after-player-dispose");
+            Video.ReleaseSurfaceForNavigation();
             _gamepadTimer.Stop();
             _clockTimer.Stop();
             _args = null;
             Artwork.Visibility = Visibility.Collapsed;
             Artwork.Source = null;
-            LogAppMemory("after-dispose");
+            CollectManagedMemory("after-surface-dispose");
+            LogAppMemory("after-gc");
+            Video.LogGraphicsDiagnostics("after-surface-dispose");
             DisplayModeService.RestoreDefault();
+        }
+
+        private void RecoverFromGraphicsFailure()
+        {
+            if (_graphicsRecoveryInProgress || _isDisposing || _args == null || _player == null)
+                return;
+
+            _graphicsRecoveryInProgress = true;
+            AppLog.WriteLine("[GraphicsRecovery] stopping hardware playback and retrying with WARP/software decoding");
+
+            try
+            {
+                var recoveryTime = PlaybackTime;
+                if (recoveryTime <= 0 && _lastSavedTime > 0)
+                    recoveryTime = _lastSavedTime;
+
+                _resumeTimeMs = Math.Max(0, recoveryTime);
+                _resumeApplied = false;
+
+                var player = _player;
+                var libVlc = _libVlc;
+                _player = null;
+                _libVlc = null;
+                Video.MediaPlayer = null;
+
+                try
+                {
+                    player.Stop();
+                }
+                catch (Exception ex)
+                {
+                    AppLog.WriteLine("[GraphicsRecovery] MediaPlayer.Stop failed: " + ex.Message);
+                }
+
+                try
+                {
+                    player.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    AppLog.WriteLine("[GraphicsRecovery] MediaPlayer.Dispose failed: " + ex.Message);
+                }
+
+                try
+                {
+                    if (libVlc != null)
+                        libVlc.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    AppLog.WriteLine("[GraphicsRecovery] LibVLC.Dispose failed: " + ex.Message);
+                }
+
+                Video.ReleaseSurfaceForNavigation();
+                CollectManagedMemory("graphics-recovery");
+                _forceSoftwareDecoding = true;
+                Video.PreferWarp = true;
+                Video.ReinitializeSurface();
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine("[GraphicsRecovery] recovery failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+                ShowError("Video hardware failed. Please try the stream again.");
+            }
+            finally
+            {
+                _graphicsRecoveryInProgress = false;
+            }
         }
 
         public void HandleBackNavigation()
@@ -236,7 +334,7 @@ namespace Xamlio.Views
         }
 
         // VideoView creates its swap chain first; LibVLC must be created with those options.
-        private void Video_Initialized(object sender, InitializedEventArgs e)
+        private void Video_Initialized(object sender, XamlioVideoViewInitializedEventArgs e)
         {
             if (_isDisposing || _args == null)
             {
@@ -247,7 +345,6 @@ namespace Xamlio.Views
             AppLog.WriteLine("[PlayerLifecycle] VideoView initialized; creating LibVLC");
             var options = new List<string>(e.SwapChainOptions)
             {
-                "--avcodec-hw=d3d11va",
                 "--network-caching=3000",
                 "--sub-track-id=-1",
                 "--verbose=2",
@@ -255,8 +352,24 @@ namespace Xamlio.Views
                 "--aout=dummy",
                 "--audio-track=-1",
             };
+            if (_forceSoftwareDecoding)
+            {
+                options.Add("--avcodec-hw=none");
+                AppLog.WriteLine("[PlayerLifecycle] software video decoding enabled for " +
+                    (IsHevcCodec(_args?.CodecHint) ? "HEVC/policy" : "graphics recovery"));
+            }
+            else
+            {
+                options.Add("--avcodec-hw=d3d11va");
+            }
             if (AppServices.Settings.AudioPassthrough)
                 options.Add("--spdif"); // bitstream AC3/E-AC3/DTS to the TV or receiver
+
+            _disableHdrForMemory = Video.IsGraphicsMemoryHigh(HighGraphicsMemoryPercent);
+            if (_disableHdrForMemory)
+            {
+                AppLog.WriteLine("[PlaybackPolicy] high graphics memory detected; HDR display mode disabled");
+            }
 
             _libVlc = new LibVLC(false, options.ToArray());
 
@@ -269,10 +382,16 @@ namespace Xamlio.Views
             }
 
             _libVlc.Log += (s, a) => LogLibVlc(a.Level, a.Module, a.Message);
-            _player = new MediaPlayer(_libVlc) { EnableHardwareDecoding = true };
+            _player = new MediaPlayer(_libVlc)
+            {
+                EnableHardwareDecoding = !_forceSoftwareDecoding
+            };
+            UpdateVolumeControls();
             AppLog.WriteLine("[Diagnostics] LibVLC dummy audio output enabled for seek-crash isolation");
-            AppLog.WriteLine("[PlayerLifecycle] LibVLC and MediaPlayer created; D3D11VA hardware decoder enabled");
+            AppLog.WriteLine("[PlayerLifecycle] LibVLC and MediaPlayer created; hardware decoder enabled=" +
+                (!_forceSoftwareDecoding));
             LogAppMemory("libvlc-created");
+            Video.LogGraphicsDiagnostics("libvlc-created");
             _player.Playing += (s, a) => OnUi(() =>
             {
                 ApplyDefaultTracks();
@@ -290,21 +409,36 @@ namespace Xamlio.Views
                     : _lastLibVlcError;
                 ShowError("Playback failed: " + detail);
             });
-            _player.EndReached += (s, a) => OnUi(() =>
+            _player.EndReached += (s, a) =>
             {
-                if (IsRecentFailedSeek())
-                {
-                    AppLog.WriteLine("[SeekDiagnostics] ignoring EndReached after failed seek, " +
-                        "targetMs=" + _lastSeekTargetMs + ", currentMs=" + (_player?.Time ?? 0) +
-                        ", lengthMs=" + (_player?.Length ?? 0));
-                    ShowSeekError("Seek failed: LibVLC could not read the requested video position.");
-                    ReleaseSeek("false-end-reached");
-                    return;
-                }
+                // Log before dispatching to XAML. If the UI dispatcher is
+                // stalled at EOF, this is the only reliable evidence that
+                // LibVLC actually raised the completion event.
+                AppLog.WriteLine("[PlayerLifecycle] EndReached callback, playbackStarted=" +
+                    _playbackStarted + ", timeMs=" + (_player?.Time ?? 0) +
+                    ", lengthMs=" + (_player?.Length ?? 0) +
+                    ", completionHandled=" + _completionHandled);
 
-                ReleaseSeek("end-reached");
-                OnPlaybackEnded();
-            });
+                OnUi(() =>
+                {
+                    AppLog.WriteLine("[PlayerLifecycle] EndReached event processed on UI thread, " +
+                        "timeMs=" + (_player?.Time ?? 0) +
+                        ", lengthMs=" + (_player?.Length ?? 0));
+
+                    if (IsRecentFailedSeek())
+                    {
+                        AppLog.WriteLine("[SeekDiagnostics] ignoring EndReached after failed seek, " +
+                            "targetMs=" + _lastSeekTargetMs + ", currentMs=" + (_player?.Time ?? 0) +
+                            ", lengthMs=" + (_player?.Length ?? 0));
+                        ShowSeekError("Seek failed: LibVLC could not read the requested video position.");
+                        ReleaseSeek("false-end-reached");
+                        return;
+                    }
+
+                    ReleaseSeek("end-reached");
+                    OnPlaybackEnded();
+                });
+            };
             _player.Vout += (s, a) => OnUi(MatchDisplay);
             Video.MediaPlayer = _player;
 
@@ -347,6 +481,8 @@ namespace Xamlio.Views
                 media.AddOption(":http-user-agent=" + userAgent);
             if (!AppServices.Settings.SubtitlesEnabled)
                 media.AddOption(":sub-track-id=-1");
+            if (IsHevcCodec(_args?.CodecHint))
+                media.AddOption(":avcodec-hw=none");
             _player.Play(media);
             AppLog.WriteLine("[PlaybackDiagnostics] media-play-called, videoId=" +
                 (_args?.VideoId ?? "") + ", playerTimeMs=" + _player.Time);
@@ -522,7 +658,10 @@ namespace Xamlio.Views
         private async void OnPlaybackEnded()
         {
             if (_completionHandled)
+            {
+                AppLog.WriteLine("[PlayerLifecycle] duplicate playback completion ignored");
                 return;
+            }
 
             if (!_playbackStarted)
             {
@@ -531,14 +670,33 @@ namespace Xamlio.Views
             }
 
             _completionHandled = true;
+            AppLog.WriteLine("[PlayerLifecycle] playback completion started, videoId=" +
+                (_args?.VideoId ?? "") + ", timeMs=" + PlaybackTime +
+                ", lengthMs=" + PlaybackLength);
+            ShowTransientMessage("Playback finished. Returning…");
             SavePlaybackPosition("ended", true);
-            await MarkCurrentVideoWatchedAsync();
 
-            if (await StartPreparedNextEpisodeAsync())
+            // Completion must not depend on account/network requests. If the
+            // service is slow, the player can otherwise remain on a blank EOF
+            // surface while gamepad actions appear to stop working.
+            var watchedCompleted = await AwaitWithTimeout(
+                MarkCurrentVideoWatchedAsync(),
+                5000,
+                "completion-watch-update");
+            if (!watchedCompleted)
+                AppLog.WriteLine("[PlayerLifecycle] continuing completion navigation without waiting for watch update");
+
+            var nextEpisodeStarted = await AwaitWithTimeout(
+                StartPreparedNextEpisodeAsync(),
+                8000,
+                "completion-next-episode");
+            if (nextEpisodeStarted)
+            {
+                AppLog.WriteLine("[PlayerLifecycle] completion continued with next episode");
                 return;
+            }
 
-            if (Frame.CanGoBack)
-                Frame.GoBack();
+            ReturnFromCompletedPlayback("no-next-episode");
         }
 
         private async void NextEpisode_Click(
@@ -550,13 +708,62 @@ namespace Xamlio.Views
 
             _completionHandled = true;
             SavePlaybackPosition("next-episode-requested", true);
-            await MarkCurrentVideoWatchedAsync();
+            await AwaitWithTimeout(
+                MarkCurrentVideoWatchedAsync(),
+                5000,
+                "next-episode-watch-update");
 
-            if (await StartPreparedNextEpisodeAsync())
+            if (await AwaitWithTimeout(
+                StartPreparedNextEpisodeAsync(),
+                8000,
+                "next-episode-request"))
                 return;
+
+            ReturnFromCompletedPlayback("next-episode-unavailable");
+        }
+
+        private async Task<bool> AwaitWithTimeout(
+            Task operation,
+            int timeoutMs,
+            string operationName)
+        {
+            if (operation == null)
+                return false;
+
+            try
+            {
+                var timeout = Task.Delay(timeoutMs);
+                var completed = await Task.WhenAny(operation, timeout);
+                if (completed != operation)
+                {
+                    AppLog.WriteLine("[PlayerLifecycle] timed out: operation=" +
+                        operationName + ", timeoutMs=" + timeoutMs);
+                    return false;
+                }
+
+                await operation;
+                AppLog.WriteLine("[PlayerLifecycle] completed: operation=" + operationName);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine("[PlayerLifecycle] failed: operation=" + operationName +
+                    ", exception=" + ex.GetType().Name + ": " + ex.Message);
+                return false;
+            }
+        }
+
+        private void ReturnFromCompletedPlayback(string reason)
+        {
+            AppLog.WriteLine("[PlayerLifecycle] returning after playback completion, reason=" +
+                reason + ", canGoBack=" + Frame.CanGoBack);
+
+            try { _lifecycleCancellation?.Cancel(); } catch (Exception) { }
 
             if (Frame.CanGoBack)
                 Frame.GoBack();
+            else
+                ShowTransientMessage("Playback finished.");
         }
 
         private async Task LoadNextEpisodeAsync(CancellationToken cancellationToken)
@@ -672,7 +879,8 @@ namespace Xamlio.Views
                     Headers = resolved.Headers,
                     Subtitles = subtitles,
                     LooksHdr = ((stream.Name ?? "") + " " + (stream.Title ?? "") + " " +
-                        (stream.Description ?? "")).ToUpperInvariant().Contains("HDR")
+                        (stream.Description ?? "")).ToUpperInvariant().Contains("HDR"),
+                    CodecHint = GetVideoCodecHint(stream)
                 };
             }
             catch (OperationCanceledException)
@@ -709,6 +917,12 @@ namespace Xamlio.Views
             if (prepared == null || _player == null)
                 return false;
 
+            if (_isDisposing)
+            {
+                AppLog.WriteLine("[PlayerLifecycle] ignoring prepared episode after disposal began");
+                return false;
+            }
+
             _args = new PlayerArgs
             {
                 Url = prepared.Url,
@@ -720,6 +934,7 @@ namespace Xamlio.Views
                 Headers = prepared.Headers,
                 Subtitles = prepared.Subtitles,
                 LooksHdr = prepared.LooksHdr,
+                CodecHint = prepared.CodecHint,
                 AddonUrl = _args.AddonUrl
             };
 
@@ -772,6 +987,39 @@ namespace Xamlio.Views
             return "<invalid>";
         }
 
+        private static bool IsHevcCodec(string codecHint)
+        {
+            return string.Equals(codecHint, "hevc", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(codecHint, "h265", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string GetVideoCodecHint(Stream stream)
+        {
+            if (stream == null)
+                return null;
+
+            var text = ((stream.Name ?? "") + " " +
+                (stream.Title ?? "") + " " +
+                (stream.Description ?? "") + " " +
+                (stream.BehaviorHints?.Filename ?? "")).ToUpperInvariant();
+
+            if (text.Contains("HEVC") || text.Contains("H.265") ||
+                text.Contains("H265") || text.Contains("X265") ||
+                text.Contains("X.265"))
+            {
+                return "hevc";
+            }
+
+            if (text.Contains("H.264") || text.Contains("H264") ||
+                text.Contains("AVC") || text.Contains("X264") ||
+                text.Contains("X.264"))
+            {
+                return "h264";
+            }
+
+            return null;
+        }
+
         private void LogAppMemory(string reason)
         {
             try
@@ -784,7 +1032,15 @@ namespace Xamlio.Views
                 var totalLimitMb = report.TotalCommitLimit / megabyte;
                 var expectedLimitMb = report.ExpectedTotalCommitLimit / megabyte;
                 var effectiveLimitMb = totalLimitMb > 0 ? totalLimitMb : expectedLimitMb;
-                var usagePercent = effectiveLimitMb > 0
+                var totalLimitUsagePercent = totalLimitMb > 0
+                    ? totalUsageMb / totalLimitMb * 100.0
+                    : 0.0;
+                var expectedLimitUsagePercent = expectedLimitMb > 0
+                    ? totalUsageMb / expectedLimitMb * 100.0
+                    : 0.0;
+                var usagePercent = expectedLimitMb > 0
+                    ? expectedLimitUsagePercent
+                    : effectiveLimitMb > 0
                     ? totalUsageMb / effectiveLimitMb * 100.0
                     : 0.0;
                 var remainingMb = effectiveLimitMb > 0
@@ -799,7 +1055,9 @@ namespace Xamlio.Views
                     ", totalLimitMb=" + totalLimitMb.ToString("F1") +
                     ", expectedLimitMb=" + expectedLimitMb.ToString("F1") +
                     ", remainingMb=" + remainingMb.ToString("F1") +
-                    ", usagePercent=" + usagePercent.ToString("F1"));
+                    ", usagePercent=" + usagePercent.ToString("F1") +
+                    ", totalLimitUsagePercent=" + totalLimitUsagePercent.ToString("F1") +
+                    ", expectedLimitUsagePercent=" + expectedLimitUsagePercent.ToString("F1"));
 
                 if (usagePercent >= 90.0)
                 {
@@ -821,6 +1079,27 @@ namespace Xamlio.Views
             }
         }
 
+        private void CollectManagedMemory(string reason)
+        {
+            try
+            {
+                var beforeBytes = GC.GetTotalMemory(false);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                var afterBytes = GC.GetTotalMemory(false);
+
+                AppLog.WriteLine("[MemoryDiagnostics] managed-gc, reason=" + reason +
+                    ", beforeMb=" + (beforeBytes / (1024.0 * 1024.0)).ToString("F1") +
+                    ", afterMb=" + (afterBytes / (1024.0 * 1024.0)).ToString("F1"));
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine("[MemoryDiagnostics] managed-gc unavailable, reason=" + reason +
+                    ", exception=" + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
         private sealed class PreparedEpisode
         {
             public Video Episode { get; set; }
@@ -828,6 +1107,7 @@ namespace Xamlio.Views
             public IDictionary<string, string> Headers { get; set; }
             public IList<Subtitle> Subtitles { get; set; }
             public bool LooksHdr { get; set; }
+            public string CodecHint { get; set; }
         }
 
         private async Task MarkCurrentVideoWatchedAsync()
@@ -1014,6 +1294,21 @@ namespace Xamlio.Views
             if (string.Equals(level?.ToString(), "Error", StringComparison.OrdinalIgnoreCase))
                 _lastLibVlcError = (module?.ToString() ?? "LibVLC") + ": " + safeMessage;
 
+            if (string.Equals(module?.ToString(), "direct3d11", StringComparison.OrdinalIgnoreCase) &&
+                safeMessage.IndexOf("SwapChain Present failed", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                var now = DateTime.UtcNow;
+                if (now - _lastGraphicsDiagnosticsUtc >= TimeSpan.FromSeconds(5))
+                {
+                    _lastGraphicsDiagnosticsUtc = now;
+                    OnUi(() =>
+                    {
+                        Video.LogGraphicsDiagnostics("libvlc-present-failed");
+                        RecoverFromGraphicsFailure();
+                    });
+                }
+            }
+
             if (!_subpictureHeapFullHandled &&
                 safeMessage.IndexOf("subpicture heap full", StringComparison.OrdinalIgnoreCase) >= 0)
             {
@@ -1127,7 +1422,14 @@ namespace Xamlio.Views
             if (!_player.Size(0, ref width, ref height) || width == 0)
                 return;
             _displayMatched = true;
-            await DisplayModeService.MatchAsync(width, height, _player.Fps, _args.LooksHdr);
+            if (!_disableHdrForMemory)
+                _disableHdrForMemory = Video.IsGraphicsMemoryHigh(HighGraphicsMemoryPercent);
+
+            var hdrEnabled = _args.LooksHdr && !_disableHdrForMemory;
+            AppLog.WriteLine("[PlaybackPolicy] display match, hdrRequested=" + _args.LooksHdr +
+                ", hdrEnabled=" + hdrEnabled +
+                ", highMemory=" + _disableHdrForMemory);
+            await DisplayModeService.MatchAsync(width, height, _player.Fps, hdrEnabled);
         }
 
         private void UpdatePosition(long time)
@@ -1418,6 +1720,13 @@ namespace Xamlio.Views
                 {
                     TogglePause();
                 }
+
+            // X/Y = volume down/up in 5% steps.
+            if (Pressed(buttons, GamepadButtons.X))
+                AdjustVolume(-5);
+
+            if (Pressed(buttons, GamepadButtons.Y))
+                AdjustVolume(5);
 
 
             // Bumpers = previous/next chapter.
@@ -1775,6 +2084,116 @@ namespace Xamlio.Views
         {
             var t = TimeSpan.FromMilliseconds(Math.Max(0, ms));
             return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+        }
+
+        private void VolumeFlyout_Opening(object sender, object e)
+        {
+            UpdateVolumeControls();
+        }
+
+        private void VolumeSlider_ValueChanged(
+            object sender,
+            Windows.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+        {
+            if (!_updatingVolume)
+                SetPlayerVolume((int)Math.Round(e.NewValue));
+        }
+
+        private void AdjustVolume(int delta)
+        {
+            if (_player == null || AppServices.Settings.AudioPassthrough)
+                return;
+
+            SetPlayerVolume(_player.Volume + delta);
+        }
+
+        private void SetPlayerVolume(int volume)
+        {
+            if (_player == null || AppServices.Settings.AudioPassthrough)
+            {
+                UpdateVolumeControls();
+                return;
+            }
+
+            var maximum = AppServices.Settings.VolumeBoostEnabled ? 200 : 100;
+            var clamped = Math.Max(0, Math.Min(maximum, volume));
+            try
+            {
+                _player.Volume = clamped;
+                _updatingVolume = true;
+                VolumeSlider.Value = clamped;
+                VolumeText.Text = clamped + "%";
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine("[AudioDiagnostics] volume change failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+            }
+            finally
+            {
+                _updatingVolume = false;
+            }
+
+            LogAudio("event=volume-changed, volume=" + clamped +
+                ", maximum=" + maximum);
+            ShowVolumeOverlay(clamped);
+        }
+
+        private void ShowVolumeOverlay(int volume)
+        {
+            if (VolumeOverlay == null)
+                return;
+
+            _volumeOverlayTimer.Stop();
+            VolumeOverlay.Opacity = 1;
+            VolumeOverlayText.Text = "Volume " + volume + "%";
+            VolumeOverlay.Visibility = Visibility.Visible;
+            _volumeOverlayTimer.Start();
+        }
+
+        private void VolumeOverlayTimer_Tick(object sender, object e)
+        {
+            _volumeOverlayTimer.Stop();
+            var fade = new DoubleAnimation
+            {
+                To = 0,
+                Duration = new Duration(TimeSpan.FromMilliseconds(350))
+            };
+            fade.Completed += (s, args) =>
+            {
+                VolumeOverlay.Visibility = Visibility.Collapsed;
+            };
+
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(fade);
+            Storyboard.SetTarget(fade, VolumeOverlay);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+            storyboard.Begin();
+        }
+
+        private void UpdateVolumeControls()
+        {
+            if (VolumeSlider == null || VolumeButton == null)
+                return;
+
+            var maximum = AppServices.Settings.VolumeBoostEnabled ? 200 : 100;
+            var passthrough = AppServices.Settings.AudioPassthrough;
+            var volume = _player == null ? 100 : _player.Volume;
+            volume = Math.Max(0, Math.Min(maximum, volume));
+
+            _updatingVolume = true;
+            try
+            {
+                VolumeSlider.Maximum = maximum;
+                VolumeSlider.IsEnabled = _player != null && !passthrough;
+                VolumeButton.IsEnabled = _player != null && !passthrough;
+                VolumeSlider.Value = volume;
+                VolumeText.Text = passthrough ? "Passthrough" : volume + "%";
+            }
+            finally
+            {
+                _updatingVolume = false;
+            }
         }
 
         private async void AudioMenu_Opening(object sender, object e)

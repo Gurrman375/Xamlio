@@ -20,6 +20,14 @@ namespace Stremio.Core.Settings
             "https://watchhub.strem.io/manifest.json",
         };
 
+        public static bool IsDefaultAddonUrl(string url)
+        {
+            return !string.IsNullOrWhiteSpace(url) &&
+                DefaultAddonUrls.Any(defaultUrl =>
+                    string.Equals(defaultUrl, url.Trim(),
+                        System.StringComparison.OrdinalIgnoreCase));
+        }
+
         private readonly ISettingsStore _store;
 
         public AppSettings(ISettingsStore store)
@@ -156,6 +164,12 @@ namespace Stremio.Core.Settings
             set { _store.Set("audioPassthrough", value ? "true" : "false"); }
         }
 
+        public bool VolumeBoostEnabled
+        {
+            get { return _store.Get("volumeBoostEnabled") == "true"; }
+            set { _store.Set("volumeBoostEnabled", value ? "true" : "false"); }
+        }
+
         public bool MatchDisplayMode
         {
             get { return _store.Get("matchDisplayMode") != "false"; }
@@ -171,6 +185,32 @@ namespace Stremio.Core.Settings
                 return json == null ? new List<string>() : JsonConvert.DeserializeObject<List<string>>(json);
             }
             set { _store.Set("extraAddons", JsonConvert.SerializeObject(value.Distinct().ToList())); }
+        }
+
+        // Protect default/account-installed addons unless the user explicitly enables changes.
+        public bool AllowInstalledAddonModification
+        {
+            get
+            {
+                var current = _store.Get("allowInstalledAddonModification");
+                if (current != null)
+                    return current == "true";
+
+                // Preserve the value from the earlier setting name.
+                return _store.Get("allowAddonModification") == "true";
+            }
+            set { _store.Set("allowInstalledAddonModification", value ? "true" : "false"); }
+        }
+
+        // Default/account addon URLs hidden by the user on this device.
+        public List<string> DisabledAddonUrls
+        {
+            get
+            {
+                var json = _store.Get("disabledAddonUrls");
+                return json == null ? new List<string>() : JsonConvert.DeserializeObject<List<string>>(json);
+            }
+            set { _store.Set("disabledAddonUrls", JsonConvert.SerializeObject(value.Distinct().ToList())); }
         }
 
         public bool IsLoggedIn
