@@ -4,10 +4,42 @@ on:
   push:
     branches:
       - main
+    paths:
+      # Application source and build inputs only. Documentation, screenshots,
+      # MOTD/content files, and other uploaded assets do not start a build.
+      - "src/**/*.cs"
+      - "src/**/*.xaml"
+      - "src/**/*.csproj"
+      - "src/**/*.appxmanifest"
+      - "src/**/*.props"
+      - "src/**/*.targets"
+      - "src/**/*.c"
+      - "src/**/*.cc"
+      - "src/**/*.cpp"
+      - "src/**/*.h"
+      - "src/**/*.hpp"
+      - "src/**/*.rc"
+      - "Xamlio.sln"
+      - "Directory.Build.*"
+      - ".github/workflows/xbox-build.yml"
 
   pull_request:
-
-  workflow_dispatch:
+    paths:
+      - "src/**/*.cs"
+      - "src/**/*.xaml"
+      - "src/**/*.csproj"
+      - "src/**/*.appxmanifest"
+      - "src/**/*.props"
+      - "src/**/*.targets"
+      - "src/**/*.c"
+      - "src/**/*.cc"
+      - "src/**/*.cpp"
+      - "src/**/*.h"
+      - "src/**/*.hpp"
+      - "src/**/*.rc"
+      - "Xamlio.sln"
+      - "Directory.Build.*"
+      - ".github/workflows/xbox-build.yml"
 
 permissions:
   contents: write
