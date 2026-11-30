@@ -1,7 +1,7 @@
 {
-  "id": "1.0.30",
-  "title": "Message of the Day",
-  "text": "This is the announcement text.",
+  "id": "1.0.34",
+  "title": "Xamlio Update",
+  "text": "This update adds a dedicated Addons page, safer addon management, improved Xbox controller navigation, stream compatibility labels, stronger playback recovery, improved memory and graphics handling, HEVC playback support, HDR protection, volume controls up to 200%, and a smoother player experience. Thank you for helping test Xamlio!",
   "imageUrl": "https://raw.githubusercontent.com/Gurrman375/Stremio-Xbox/main/screenshot/Addons.png",
   "imageAlt": "Addon management page"
 }
