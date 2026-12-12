@@ -59,7 +59,9 @@
                                     </Grid.ColumnDefinitions>
 
                                     <Border Width="140" Height="78" Background="#2A2840">
-                                        <Image Source="{Binding ThumbnailImage}" Stretch="UniformToFill" />
+                                        <Image Source="{Binding ThumbnailImage}"
+                                               ImageFailed="EpisodeThumbnail_ImageFailed"
+                                               Stretch="UniformToFill" />
                                     </Border>
 
                                     <StackPanel Grid.Column="1">

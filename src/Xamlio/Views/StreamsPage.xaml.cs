@@ -540,16 +540,62 @@ namespace Xamlio.Views
                 if (video == null)
                     return;
 
+                var overallEpisodeNumber = GetOverallEpisodeNumber(
+                    meta.Videos,
+                    video);
+                var cachedTmdbThumbnail =
+                    AppServices.GetCachedTmdbEpisodeThumbnail(
+                        _args.MetaId,
+                        overallEpisodeNumber);
+                var thumbnail = !string.IsNullOrWhiteSpace(
+                    cachedTmdbThumbnail)
+                    ? cachedTmdbThumbnail
+                    : !string.IsNullOrWhiteSpace(_args.EpisodeThumbnail)
+                        ? _args.EpisodeThumbnail
+                        : video.Thumbnail;
+
+                if (!string.IsNullOrWhiteSpace(cachedTmdbThumbnail))
+                {
+                    AppLog.WriteLine(
+                        "[StreamPreview] using cached TMDB image, videoId=" +
+                        (_args.VideoId ?? "") +
+                        ", overallEpisode=" +
+                        overallEpisodeNumber.Value);
+                }
+
                 SetEpisodePreview(
                     meta.Name,
                     video.DisplayTitle,
-                    video.Thumbnail,
+                    thumbnail,
                     video.Overview);
             }
             catch (Exception ex)
             {
                 AppLog.WriteLine("Stream episode preview failed: " + ex.Message);
             }
+        }
+
+        private static int? GetOverallEpisodeNumber(
+            IEnumerable<Video> videos,
+            Video video)
+        {
+            if (video?.Season == null || video.Episode == null)
+                return null;
+
+            var orderedEpisodes = (videos ?? Enumerable.Empty<Video>())
+                .Where(item => item?.Season.HasValue == true &&
+                    item.Episode.HasValue &&
+                    item.Episode.Value > 0)
+                .OrderBy(item => item.Season.Value == 0
+                    ? int.MaxValue
+                    : item.Season.Value)
+                .ThenBy(item => item.Episode.Value)
+                .ToList();
+
+            var index = orderedEpisodes.FindIndex(item =>
+                string.Equals(item?.Id, video.Id,
+                    StringComparison.OrdinalIgnoreCase));
+            return index >= 0 ? index + 1 : (int?)null;
         }
 
         private void SetEpisodePreview(

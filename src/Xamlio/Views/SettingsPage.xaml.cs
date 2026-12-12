@@ -185,6 +185,7 @@ namespace Xamlio.Views
                 TvSafeMarginsToggle,
                 LoggingEnabled,
                 ShowMemoryUsage,
+                ShowMemoryUsageOutsidePlayer,
                 SaveLogButton,
                 ReleaseReminders,
                 TestReleaseNotificationButton,
@@ -219,10 +220,13 @@ namespace Xamlio.Views
                 settings.StreamingServerUrl ?? "";
 
             TmdbApiKey.Password = settings.TmdbApiKey ?? "";
+            UpdateTmdbStatus();
             BlurUnwatchedEpisodeImages.IsOn =
                 settings.BlurUnwatchedEpisodeImages;
             ShowMemoryUsage.IsOn =
                 settings.ShowMemoryUsage;
+            ShowMemoryUsageOutsidePlayer.IsOn =
+                settings.ShowMemoryUsageOutsidePlayer;
 
             SubtitleLang.ItemsSource = Languages;
             AudioLang.ItemsSource = Languages;
@@ -405,6 +409,15 @@ namespace Xamlio.Views
             RoutedEventArgs e)
         {
             AppServices.Settings.TmdbApiKey = TmdbApiKey.Password.Trim();
+            UpdateTmdbStatus();
+        }
+
+        private void UpdateTmdbStatus()
+        {
+            TmdbStatus.Text = string.IsNullOrWhiteSpace(
+                AppServices.Settings.TmdbApiKey)
+                ? "TMDB artwork lookup is not configured; metadata addon artwork will be used."
+                : "TMDB API key saved. Background lookup is enabled.";
         }
 
         private void BlurUnwatchedEpisodeImages_Toggled(
@@ -423,6 +436,15 @@ namespace Xamlio.Views
             if (!_initializing && LoggingEnabled.IsOn)
                 AppServices.Settings.ShowMemoryUsage =
                     ShowMemoryUsage.IsOn;
+        }
+
+        private void ShowMemoryUsageOutsidePlayer_Toggled(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!_initializing && LoggingEnabled.IsOn)
+                AppServices.Settings.ShowMemoryUsageOutsidePlayer =
+                    ShowMemoryUsageOutsidePlayer.IsOn;
         }
 
         private void LoggingEnabled_Toggled(
@@ -451,15 +473,20 @@ namespace Xamlio.Views
             SaveLogButton.IsEnabled = enabled;
             TestReleaseNotificationButton.IsEnabled = enabled;
             ShowMemoryUsage.IsEnabled = enabled;
+            ShowMemoryUsageOutsidePlayer.IsEnabled = enabled;
             if (!enabled)
             {
                 ShowMemoryUsage.IsOn = false;
                 AppServices.Settings.ShowMemoryUsage = false;
+                ShowMemoryUsageOutsidePlayer.IsOn = false;
+                AppServices.Settings.ShowMemoryUsageOutsidePlayer = false;
             }
             else
             {
                 ShowMemoryUsage.IsOn =
                     AppServices.Settings.ShowMemoryUsage;
+                ShowMemoryUsageOutsidePlayer.IsOn =
+                    AppServices.Settings.ShowMemoryUsageOutsidePlayer;
             }
         }
 

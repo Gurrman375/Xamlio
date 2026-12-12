@@ -31,7 +31,10 @@ namespace Xamlio
             InitializeComponent();
             var settings = AppServices.Settings;
             if (!settings.LoggingEnabled)
+            {
                 settings.ShowMemoryUsage = false;
+                settings.ShowMemoryUsageOutsidePlayer = false;
+            }
             AppLog.SetEnabled(settings.LoggingEnabled);
             AppLog.Initialize();
             RequiresPointerMode =
@@ -97,10 +100,11 @@ namespace Xamlio
                 ApplicationData.Current.LocalSettings.Values[
                     dismissedMotdKey] as string;
 
-            if (string.Equals(
-                dismissedId,
-                motd.Id,
-                StringComparison.Ordinal))
+            if (!motd.IsDevelopmentOnly &&
+                string.Equals(
+                    dismissedId,
+                    motd.Id,
+                    StringComparison.Ordinal))
             {
                 return;
             }
@@ -183,7 +187,8 @@ namespace Xamlio
                 };
 
                 var result = await dialog.ShowAsync();
-                if (result == ContentDialogResult.Primary)
+                if (result == ContentDialogResult.Primary &&
+                    !motd.IsDevelopmentOnly)
                 {
                     ApplicationData.Current.LocalSettings.Values[
                         dismissedMotdKey] = motd.Id ?? "motd";

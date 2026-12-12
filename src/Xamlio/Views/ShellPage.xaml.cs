@@ -15,6 +15,7 @@ namespace Xamlio.Views
         private NavigationViewItem _lastContentItem;
         private string _pendingToastType;
         private string _pendingToastId;
+        private readonly DispatcherTimer _memoryBaselineTimer;
 
         public ShellPage()
         {
@@ -24,6 +25,13 @@ namespace Xamlio.Views
             App.SetPointerInputEnabled(false);
             NavigationCacheMode =
                 NavigationCacheMode.Required;
+
+            _memoryBaselineTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(5)
+            };
+            _memoryBaselineTimer.Tick += (sender, args) =>
+                UpdateMemoryBaseline("shell-periodic");
 
             Loaded += OnLoaded;
 
@@ -47,6 +55,8 @@ namespace Xamlio.Views
         {
             ApplyDisplayMargins();
             App.SetPointerInputEnabled(false);
+            _memoryBaselineTimer.Start();
+            UpdateMemoryBaseline("shell-loaded");
 
             if (Nav.SelectedItem == null &&
                 Nav.MenuItems.Count > 0)
@@ -67,6 +77,56 @@ namespace Xamlio.Views
                 Dispatcher.RunAsync(
                     CoreDispatcherPriority.Normal,
                     () => NavigateToMetaNow(type, id));
+            }
+        }
+
+        private void UpdateMemoryBaseline(string reason)
+        {
+            var diagnosticsEnabled = AppLog.IsEnabled &&
+                AppServices.Settings.LoggingEnabled &&
+                AppServices.Settings.ShowMemoryUsageOutsidePlayer;
+            MemoryBaselinePanel.Visibility = diagnosticsEnabled
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            if (!diagnosticsEnabled)
+                return;
+
+            try
+            {
+                var report = MemoryManager.GetAppMemoryReport();
+                const double megabyte = 1024.0 * 1024.0;
+                var usageMb = report.TotalCommitUsage / megabyte;
+                var limitMb = report.TotalCommitLimit / megabyte;
+                var expectedLimitMb = report.ExpectedTotalCommitLimit / megabyte;
+                var displayLimitMb = limitMb > 0 ? limitMb : expectedLimitMb;
+
+                MemoryBaselineText.Text = displayLimitMb > 0
+                    ? "Memory: " + usageMb.ToString("F0") +
+                        " / " + displayLimitMb.ToString("F0") + " MB"
+                    : "Memory: " + usageMb.ToString("F0") + " MB";
+
+                AppLog.WriteLine(
+                    "[MemoryDiagnostics] reason=" + reason +
+                    ", totalUsageMb=" + usageMb.ToString("F1") +
+                    ", totalLimitMb=" + limitMb.ToString("F1") +
+                    ", expectedLimitMb=" + expectedLimitMb.ToString("F1") +
+                    ", usagePercent=" +
+                    (displayLimitMb > 0
+                        ? (usageMb / displayLimitMb * 100.0).ToString("F1")
+                        : "0.0") +
+                    ", appUsageMb=" +
+                    (MemoryManager.AppMemoryUsage / megabyte).ToString("F1") +
+                    ", appLimitMb=" +
+                    (MemoryManager.AppMemoryUsageLimit / megabyte).ToString("F1") +
+                    ", appUsageLevel=" + MemoryManager.AppMemoryUsageLevel);
+            }
+            catch (Exception ex)
+            {
+                MemoryBaselineText.Text = "Memory: unavailable";
+                AppLog.WriteLine(
+                    "[MemoryDiagnostics] unavailable, reason=" + reason +
+                    ", exception=" + ex.GetType().Name + ": " + ex.Message);
             }
         }
 

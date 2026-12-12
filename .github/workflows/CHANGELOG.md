@@ -1,3 +1,25 @@
+## GitHub preview — 2026-12-12
+
+### Playback memory and diagnostics
+
+- Added the Xbox `hevcPlayback` capability and expanded video-player memory diagnostics for supported builds, including the observed approximately 3.3 GB app memory limit.
+- Kept hardware rendering as the default while retaining WARP/software fallback and graphics-memory recovery paths.
+- Increased the subtitle recovery memory threshold to 2 GB and added clearer subtitle recovery status messages.
+- Added an optional setting to display baseline memory usage outside the player and log the measured app and system limits.
+
+### Episode artwork and stream selection
+
+- Added TMDB episode-art fallback for addons that provide no usable thumbnail.
+- Added a flattened overall-episode fallback for shows whose TMDB seasons do not match Stremio season numbering.
+- Cached resolved TMDB thumbnails by show and overall episode number.
+- Passed the resolved or cached episode thumbnail into the stream selector instead of reverting to the original missing addon thumbnail.
+- Added logging for thumbnail failures, TMDB catalog fallback, cached image use, and stream-preview image selection.
+
+### MOTD and testing
+
+- Updated MOTD loading to use the raw GitHub-hosted JSON source and support DEV-tagged GitHub test announcements.
+- Added a new GitHub-preview MOTD graphic showing the Xamlio icon beside expanded RAM capacity.
+
 ### MOTD and startup experience
 
 - Added startup MOTD loading before the interactive shell is available.

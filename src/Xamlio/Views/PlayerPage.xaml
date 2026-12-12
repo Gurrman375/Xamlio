@@ -50,6 +50,25 @@
                 Text="Volume 100%" />
         </Border>
 
+        <Border
+            x:Name="StatusOverlay"
+            Margin="24,84,24,0"
+            Padding="14,8"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            MaxWidth="720"
+            Background="#DD1B1A2E"
+            CornerRadius="4"
+            IsHitTestVisible="False"
+            Opacity="0"
+            Visibility="Collapsed">
+            <TextBlock
+                x:Name="StatusOverlayText"
+                FontSize="20"
+                FontWeight="SemiBold"
+                TextWrapping="Wrap" />
+        </Border>
+
         <ProgressRing
             x:Name="Buffering"
             Width="72"

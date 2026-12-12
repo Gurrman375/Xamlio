@@ -164,6 +164,7 @@
     <Content Include="Assets\Xbox_button_B.svg" />
     <Content Include="Assets\AbsoluteCinemaLogo.svg" />
     <Content Include="Assets\motd.json" />
+    <Content Include="Assets\motd-memory-update.png" />
     <None Include="Package.StoreAssociation.xml" />
     <Content Include="Properties\Default.rd.xml" />
     <Content Include="Assets\LockScreenLogo.scale-200.png" />

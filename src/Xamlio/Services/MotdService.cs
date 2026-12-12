@@ -13,6 +13,18 @@ namespace Xamlio.Services
         public string Text { get; set; }
         public string ImageUrl { get; set; }
         public string ImageAlt { get; set; }
+        public string Tag { get; set; }
+
+        public bool IsDevelopmentOnly
+        {
+            get
+            {
+                return string.Equals(
+                    Tag,
+                    "DEV",
+                    StringComparison.OrdinalIgnoreCase);
+            }
+        }
 
         public bool HasContent
         {
@@ -27,7 +39,7 @@ namespace Xamlio.Services
     public sealed class MotdService
     {
         private const string RemoteUrl =
-            "https://raw.githubusercontent.com/Gurrman375/Test/main/motd.json";
+            "https://raw.githubusercontent.com/Gurrman375/Xamlio/main/src/Xamlio/Assets/motd.json";
         private const string CachedJsonKey = "motdCachedJson";
 
         private readonly System.Net.Http.HttpClient _http;
@@ -51,13 +63,19 @@ namespace Xamlio.Services
                     var json = await response.Content.ReadAsStringAsync();
                     var remote = Parse(json);
 
-                    if (remote != null && remote.HasContent)
+                    if (IsAllowed(remote))
                     {
                         ApplicationData.Current.LocalSettings.Values[
                             CachedJsonKey] = json;
                         AppLog.WriteLine(
                             "[MOTD] Loaded remote message.");
                         return remote;
+                    }
+
+                    if (remote != null && remote.IsDevelopmentOnly)
+                    {
+                        AppLog.WriteLine(
+                            "[MOTD] Skipped DEV message in this build.");
                     }
                 }
             }
@@ -71,7 +89,7 @@ namespace Xamlio.Services
                 ApplicationData.Current.LocalSettings.Values[
                     CachedJsonKey] as string);
 
-            if (cached != null && cached.HasContent)
+            if (IsAllowed(cached))
             {
                 AppLog.WriteLine(
                     "[MOTD] Loaded cached message.");
@@ -85,7 +103,7 @@ namespace Xamlio.Services
                 var json = await FileIO.ReadTextAsync(file);
                 var embedded = Parse(json);
 
-                if (embedded != null && embedded.HasContent)
+                if (IsAllowed(embedded))
                 {
                     AppLog.WriteLine(
                         "[MOTD] Loaded embedded message.");
@@ -99,6 +117,21 @@ namespace Xamlio.Services
             }
 
             return null;
+        }
+
+        private static bool IsAllowed(MotdMessage message)
+        {
+            if (message == null || !message.HasContent)
+                return false;
+
+#if DEBUG
+            // DEV messages are available to local Debug builds so the MOTD
+            // can be tested without publishing a package.
+            return true;
+#else
+            // Never ship a development-only announcement in a Store build.
+            return !message.IsDevelopmentOnly;
+#endif
         }
 
         private static MotdMessage Parse(string json)
@@ -134,7 +167,12 @@ namespace Xamlio.Services
                         objectValue,
                         "imageAlt",
                         "image_alt",
-                        "alt")
+                        "alt"),
+                    Tag = FirstString(
+                        objectValue,
+                        "tag",
+                        "environment",
+                        "channel")
                 };
             }
             catch (Exception ex)

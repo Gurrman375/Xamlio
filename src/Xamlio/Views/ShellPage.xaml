@@ -5,7 +5,8 @@
     Background="{StaticResource AppBackgroundBrush}"
     XYFocusKeyboardNavigation="Disabled">
 
-    <NavigationView
+    <Grid>
+        <NavigationView
         x:Name="Nav"
         Margin="{StaticResource TvSafeMargin}"
         PaneDisplayMode="Top"
@@ -83,5 +84,23 @@
         </NavigationView.MenuItems>
 
         <Frame x:Name="ContentFrame" IsTabStop="False" />
-    </NavigationView>
+        </NavigationView>
+
+        <Border
+            x:Name="MemoryBaselinePanel"
+            Margin="24,84,24,0"
+            Padding="10,5"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Background="#88000000"
+            CornerRadius="3"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+            <TextBlock
+                x:Name="MemoryBaselineText"
+                FontSize="14"
+                Foreground="White"
+                Text="Memory: --" />
+        </Border>
+    </Grid>
 </Page>

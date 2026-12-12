@@ -72,6 +72,12 @@ namespace Stremio.Core.Settings
             set { _store.Set("showMemoryUsage", value ? "true" : "false"); }
         }
 
+        public bool ShowMemoryUsageOutsidePlayer
+        {
+            get { return _store.Get("showMemoryUsageOutsidePlayer") == "true"; }
+            set { _store.Set("showMemoryUsageOutsidePlayer", value ? "true" : "false"); }
+        }
+
         public bool LoggingEnabled
         {
             get { return _store.Get("loggingEnabled") != "false"; }

@@ -142,6 +142,11 @@
                     TextWrapping="Wrap"
                     Text="When set, TMDB supplies show and movie backgrounds using the IMDb ID. Leave blank to use the metadata addon artwork." />
 
+                <TextBlock
+                    x:Name="TmdbStatus"
+                    Foreground="{StaticResource MutedTextBrush}"
+                    TextWrapping="Wrap" />
+
                 <ToggleSwitch
                     x:Name="BlurUnwatchedEpisodeImages"
                     Header="Blur unwatched episode images"
@@ -220,6 +225,16 @@
                     x:Name="ShowMemoryUsage"
                     Header="Show memory usage in the player by default"
                     Toggled="ShowMemoryUsage_Toggled" />
+
+                <ToggleSwitch
+                    x:Name="ShowMemoryUsageOutsidePlayer"
+                    Header="Show memory usage outside the player"
+                    Toggled="ShowMemoryUsageOutsidePlayer_Toggled" />
+
+                <TextBlock
+                    Foreground="{StaticResource MutedTextBrush}"
+                    TextWrapping="Wrap"
+                    Text="Displays a small memory baseline on the main app shell while diagnostic logging is enabled." />
 
                 <StackPanel
                     Orientation="Horizontal"

@@ -58,6 +58,7 @@ namespace Xamlio.Views
         private bool _completionHandled;
         private string _lastLibVlcError;
         private DateTime _lastGraphicsDiagnosticsUtc = DateTime.MinValue;
+        private DateTime _lastMemoryDiagnosticsUtc = DateTime.MinValue;
         private bool _graphicsRecoveryInProgress;
         private bool _forceSoftwareDecoding;
         private bool _disableHdrForMemory;
@@ -80,10 +81,16 @@ namespace Xamlio.Views
         private bool _defaultTracksApplied;
         private bool _additionalSubtitlesLoading;
         private bool _subpictureHeapFullHandled;
+        private bool _subtitleRecoveryInProgress;
+        private int _subtitleTrackToRestore = -1;
+        private int _subtitleRecoverySecondsRemaining;
         private bool _isDisposing;
         private bool _transientMessageVisible;
         private bool _playbackStarted;
         private bool _updatingVolume;
+
+        private readonly DispatcherTimer _subtitleRecoveryTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 
         private bool HasPlayback => _player != null;
         private bool PlaybackIsPlaying => _player != null && _player.IsPlaying;
@@ -113,9 +120,14 @@ namespace Xamlio.Views
                 _transientMessageTimer.Stop();
                 _transientMessageVisible = false;
                 if (!_isDisposing)
+                {
                     ErrorText.Visibility = Visibility.Collapsed;
+                    StatusOverlay.Visibility = Visibility.Collapsed;
+                    StatusOverlay.Opacity = 0;
+                }
             };
             _volumeOverlayTimer.Tick += VolumeOverlayTimer_Tick;
+            _subtitleRecoveryTimer.Tick += SubtitleRecoveryTimer_Tick;
             _gamepadTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(50)
@@ -143,15 +155,26 @@ namespace Xamlio.Views
             _resumeApplied = false;
             _completionHandled = false;
             _lastGraphicsDiagnosticsUtc = DateTime.MinValue;
+            _lastMemoryDiagnosticsUtc = DateTime.MinValue;
             _graphicsRecoveryInProgress = false;
             _disableHdrForMemory = false;
-            _forceSoftwareDecoding = IsHevcCodec(_args?.CodecHint);
+            // HEVC previously defaulted to software decoding to stay below the
+            // old Xbox memory limit. hevcPlayback now provides the expanded
+            // app budget, so hardware/D3D11VA is the normal path. Software
+            // decoding remains available for graphics recovery below.
+            _forceSoftwareDecoding = false;
             Video.PreferWarp = _forceSoftwareDecoding;
             AppLog.WriteLine("[PlaybackPolicy] codecHint=" + (_args?.CodecHint ?? "unknown") +
                 ", softwareDecoding=" + _forceSoftwareDecoding +
                 ", preferWarp=" + Video.PreferWarp);
             _playbackStarted = false;
             _subpictureHeapFullHandled = false;
+            _subtitleRecoveryInProgress = false;
+            _subtitleTrackToRestore = -1;
+            _subtitleRecoverySecondsRemaining = 0;
+            _subtitleRecoveryTimer.Stop();
+            StatusOverlay.Visibility = Visibility.Collapsed;
+            StatusOverlay.Opacity = 0;
             _nextEpisode = null;
             _episodeVideos.Clear();
             _nextPreparationTask = null;
@@ -196,9 +219,15 @@ namespace Xamlio.Views
             _overlayTimer.Stop();
             _transientMessageTimer.Stop();
             _volumeOverlayTimer.Stop();
+            _subtitleRecoveryTimer.Stop();
+            _subtitleRecoveryInProgress = false;
+            _subtitleTrackToRestore = -1;
+            _subtitleRecoverySecondsRemaining = 0;
             _transientMessageVisible = false;
             VolumeOverlay.Visibility = Visibility.Collapsed;
             VolumeOverlay.Opacity = 0;
+            StatusOverlay.Visibility = Visibility.Collapsed;
+            StatusOverlay.Opacity = 0;
             try { _displayRequest.RequestRelease(); } catch (Exception) { }
 
             var player = _player;
@@ -355,8 +384,7 @@ namespace Xamlio.Views
             if (_forceSoftwareDecoding)
             {
                 options.Add("--avcodec-hw=none");
-                AppLog.WriteLine("[PlayerLifecycle] software video decoding enabled for " +
-                    (IsHevcCodec(_args?.CodecHint) ? "HEVC/policy" : "graphics recovery"));
+                AppLog.WriteLine("[PlayerLifecycle] software video decoding enabled for graphics recovery");
             }
             else
             {
@@ -481,7 +509,7 @@ namespace Xamlio.Views
                 media.AddOption(":http-user-agent=" + userAgent);
             if (!AppServices.Settings.SubtitlesEnabled)
                 media.AddOption(":sub-track-id=-1");
-            if (IsHevcCodec(_args?.CodecHint))
+            if (_forceSoftwareDecoding)
                 media.AddOption(":avcodec-hw=none");
             _player.Play(media);
             AppLog.WriteLine("[PlaybackDiagnostics] media-play-called, videoId=" +
@@ -623,7 +651,7 @@ namespace Xamlio.Views
                 // subtitle allocations. This is intentionally below the
                 // device's practical working budget rather than the report's
                 // larger theoretical limit.
-                const double subtitleSafeLimitMb = 360.0;
+                const double subtitleSafeLimitMb = 2048.0;
                 return totalUsageMb >= subtitleSafeLimitMb;
             }
             catch (Exception ex)
@@ -1047,6 +1075,17 @@ namespace Xamlio.Views
                     ? Math.Max(0, effectiveLimitMb - totalUsageMb)
                     : 0.0;
 
+                var appUsageMb = MemoryManager.AppMemoryUsage / megabyte;
+                var appLimitMb = MemoryManager.AppMemoryUsageLimit / megabyte;
+                var expectedAppLimitMb =
+                    MemoryManager.ExpectedAppMemoryUsageLimit / megabyte;
+                var appUsagePercent = appLimitMb > 0
+                    ? appUsageMb / appLimitMb * 100.0
+                    : 0.0;
+                var expectedAppUsagePercent = expectedAppLimitMb > 0
+                    ? appUsageMb / expectedAppLimitMb * 100.0
+                    : 0.0;
+
                 AppLog.WriteLine("[MemoryDiagnostics] reason=" + reason +
                     ", videoId=" + (_args?.VideoId ?? "") +
                     ", totalUsageMb=" + totalUsageMb.ToString("F1") +
@@ -1057,7 +1096,13 @@ namespace Xamlio.Views
                     ", remainingMb=" + remainingMb.ToString("F1") +
                     ", usagePercent=" + usagePercent.ToString("F1") +
                     ", totalLimitUsagePercent=" + totalLimitUsagePercent.ToString("F1") +
-                    ", expectedLimitUsagePercent=" + expectedLimitUsagePercent.ToString("F1"));
+                    ", expectedLimitUsagePercent=" + expectedLimitUsagePercent.ToString("F1") +
+                    ", appUsageMb=" + appUsageMb.ToString("F1") +
+                    ", appLimitMb=" + appLimitMb.ToString("F1") +
+                    ", expectedAppLimitMb=" + expectedAppLimitMb.ToString("F1") +
+                    ", appUsagePercent=" + appUsagePercent.ToString("F1") +
+                    ", expectedAppUsagePercent=" + expectedAppUsagePercent.ToString("F1") +
+                    ", appUsageLevel=" + MemoryManager.AppMemoryUsageLevel);
 
                 if (usagePercent >= 90.0)
                 {
@@ -1309,18 +1354,23 @@ namespace Xamlio.Views
                 }
             }
 
-            if (!_subpictureHeapFullHandled &&
-                safeMessage.IndexOf("subpicture heap full", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (safeMessage.IndexOf("subpicture heap full", StringComparison.OrdinalIgnoreCase) >= 0)
             {
+                // LibVLC can emit this message repeatedly while its subtitle
+                // renderer is wedged. Handle the first one and suppress the
+                // flood while the short subtitle recovery is in progress.
+                if (_subpictureHeapFullHandled || _subtitleRecoveryInProgress)
+                    return;
+
                 _subpictureHeapFullHandled = true;
                 AppLog.WriteLine(
-                    "[SubtitleDiagnostics] subpicture heap full; routing to next episode streams page");
+                    "[SubtitleDiagnostics] subpicture heap full; temporarily disabling subtitles");
 
                 var _ = Dispatcher.RunAsync(
                     CoreDispatcherPriority.Normal,
                     () =>
                     {
-                        var navigationTask = NavigateToNextEpisodeStreamsAsync();
+                        BeginSubtitleRecovery();
                     });
             }
 
@@ -1504,9 +1554,8 @@ namespace Xamlio.Views
             _transientMessageTimer.Stop();
             _transientMessageVisible = false;
             Buffering.IsActive = false;
-            ErrorText.Text = message;
-            ErrorText.Visibility = Visibility.Visible;
-            ShowOverlay();
+            ErrorText.Visibility = Visibility.Collapsed;
+            ShowStatusOverlay(message, false);
         }
 
         private void ShowTransientMessage(string message)
@@ -1515,11 +1564,134 @@ namespace Xamlio.Views
                 return;
 
             _transientMessageVisible = true;
-            ErrorText.Text = message;
-            ErrorText.Visibility = Visibility.Visible;
-            ShowOverlay();
+            ErrorText.Visibility = Visibility.Collapsed;
+            ShowStatusOverlay(message, true);
             _transientMessageTimer.Stop();
             _transientMessageTimer.Start();
+        }
+
+        private void ShowStatusOverlay(string message, bool autoHide)
+        {
+            if (_isDisposing || StatusOverlay == null)
+                return;
+
+            StatusOverlayText.Text = message ?? "";
+            StatusOverlay.Opacity = 1;
+            StatusOverlay.Visibility = Visibility.Visible;
+
+            if (autoHide)
+            {
+                _transientMessageTimer.Stop();
+                _transientMessageTimer.Start();
+            }
+            else
+            {
+                _transientMessageTimer.Stop();
+            }
+
+            ShowOverlay();
+        }
+
+        private void BeginSubtitleRecovery()
+        {
+            if (_isDisposing || _player == null || _subtitleRecoveryInProgress)
+                return;
+
+            _subtitleTrackToRestore = _player.Spu;
+            if (_subtitleTrackToRestore < 0)
+            {
+                AppLog.WriteLine(
+                    "[SubtitleDiagnostics] subpicture heap full but no active subtitle track was selected");
+                ShowTransientMessage(
+                    "Subtitle rendering encountered an error. Subtitles remain disabled.");
+                return;
+            }
+
+            bool disabled;
+            try
+            {
+                disabled = _player.SetSpu(-1);
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[SubtitleDiagnostics] subtitle disable failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+                ShowError("Subtitle rendering failed: " + ex.Message);
+                return;
+            }
+
+            AppLog.WriteLine(
+                "[SubtitleDiagnostics] subtitles disabled for renderer recovery, track=" +
+                _subtitleTrackToRestore + ", accepted=" + disabled);
+
+            if (!disabled)
+            {
+                ShowError("Subtitle rendering failed. Subtitles remain disabled.");
+                return;
+            }
+
+            _subtitleRecoveryInProgress = true;
+            _subtitleRecoverySecondsRemaining = 3;
+            ShowStatusOverlay(
+                "Subtitle renderer overloaded. Subtitles will be re-enabled in 3 seconds.",
+                false);
+            _subtitleRecoveryTimer.Stop();
+            _subtitleRecoveryTimer.Start();
+        }
+
+        private void SubtitleRecoveryTimer_Tick(object sender, object e)
+        {
+            if (_isDisposing)
+            {
+                _subtitleRecoveryTimer.Stop();
+                return;
+            }
+
+            if (_subtitleRecoverySecondsRemaining > 1)
+            {
+                _subtitleRecoverySecondsRemaining--;
+                var seconds = _subtitleRecoverySecondsRemaining == 1
+                    ? "second"
+                    : "seconds";
+                ShowStatusOverlay(
+                    "Subtitle renderer overloaded. Subtitles will be re-enabled in " +
+                    _subtitleRecoverySecondsRemaining + " " + seconds + ".",
+                    false);
+                return;
+            }
+
+            _subtitleRecoveryTimer.Stop();
+            var player = _player;
+            var track = _subtitleTrackToRestore;
+            _subtitleRecoveryInProgress = false;
+            _subtitleRecoverySecondsRemaining = 0;
+            _subtitleTrackToRestore = -1;
+
+            if (player == null || track < 0)
+            {
+                ShowTransientMessage("Subtitles remain disabled.");
+                return;
+            }
+
+            try
+            {
+                var restored = player.SetSpu(track);
+                AppLog.WriteLine(
+                    "[SubtitleDiagnostics] subtitle recovery completed, track=" +
+                    track + ", accepted=" + restored);
+                ShowTransientMessage(
+                    restored
+                        ? "Subtitles re-enabled."
+                        : "Subtitles could not be re-enabled.");
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[SubtitleDiagnostics] subtitle restore failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+                ShowError("Subtitle restore failed: " + ex.Message);
+            }
         }
 
         private void ShowOverlay(bool focusPlayPause = false)
@@ -1886,9 +2058,8 @@ namespace Xamlio.Views
         private void ShowSeekError(string message)
         {
             Buffering.IsActive = false;
-            SeekStatusText.Text = message;
-            SeekStatusText.Visibility = Visibility.Visible;
-            ShowOverlay();
+            SeekStatusText.Visibility = Visibility.Collapsed;
+            ShowStatusOverlay(message, false);
             AppLog.WriteLine("[SeekDiagnostics] error-visible, message=" + message);
         }
 
@@ -2387,7 +2558,23 @@ namespace Xamlio.Views
                 var report = MemoryManager.GetAppMemoryReport();
                 const double megabyte = 1024.0 * 1024.0;
                 var totalUsageMb = report.TotalCommitUsage / megabyte;
-                MemoryText.Text = "Memory: " + totalUsageMb.ToString("F0") + " MB";
+                var appLimitMb = MemoryManager.AppMemoryUsageLimit / megabyte;
+                var expectedAppLimitMb =
+                    MemoryManager.ExpectedAppMemoryUsageLimit / megabyte;
+                var displayLimitMb = appLimitMb > 0
+                    ? appLimitMb
+                    : expectedAppLimitMb;
+                MemoryText.Text = displayLimitMb > 0
+                    ? "Memory: " + totalUsageMb.ToString("F0") +
+                        " / " + displayLimitMb.ToString("F0") + " MB"
+                    : "Memory: " + totalUsageMb.ToString("F0") + " MB";
+
+                if (DateTime.UtcNow - _lastMemoryDiagnosticsUtc >=
+                    TimeSpan.FromSeconds(5))
+                {
+                    _lastMemoryDiagnosticsUtc = DateTime.UtcNow;
+                    LogAppMemory("periodic");
+                }
             }
             catch (Exception)
             {
