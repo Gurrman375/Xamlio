@@ -1,7 +1,7 @@
 {
-  "id": "github-preview-2026-12-12",
-  "title": "Xamlio GitHub Preview",
-  "text": "This GitHub preview expands supported Xbox video-player memory to approximately 3.3 GB, keeps hardware rendering as the default with WARP fallback, improves HEVC and subtitle recovery, and adds clearer memory diagnostics. Episode artwork now falls back through TMDB when season numbering differs, caches resolved images, and carries them into stream selection. MOTD loading and GitHub testing have also been improved.",
+  "id": "github-preview-2026-12-20",
+  "title": "What’s new in Xamlio",
+  "text": "Improved YouTube trailer playback with audio support and clearer error messages.\nAdded Like, Love, and Library buttons to movie and series pages.\nAdded previous/next episode navigation from the stream page.\nAdded a custom smart search keyboard with suggestions.\nAdded TMDB artwork, trailers, episode images, and attribution.\nImproved Xbox controller navigation and replaced controller icons.\nAdded volume boost up to 200%, memory diagnostics, and playback stability improvements.\nAdded addon management and expanded Settings controls.",
   "imageUrl": "https://raw.githubusercontent.com/Gurrman375/Xamlio/main/src/Xamlio/Assets/motd-memory-update.png",
   "imageAlt": "Xamlio icon beside a RAM module showing expanded video-player memory"
 }
