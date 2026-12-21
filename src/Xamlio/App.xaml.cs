@@ -33,7 +33,6 @@ namespace Xamlio
             if (!settings.LoggingEnabled)
             {
                 settings.ShowMemoryUsage = false;
-                settings.ShowMemoryUsageOutsidePlayer = false;
             }
             AppLog.SetEnabled(settings.LoggingEnabled);
             AppLog.Initialize();
@@ -111,7 +110,7 @@ namespace Xamlio
 
             var content = new StackPanel
             {
-                MaxWidth = 720
+                MaxWidth = 1100
             };
 
             if (!string.IsNullOrWhiteSpace(motd.ImageUrl))
@@ -121,7 +120,7 @@ namespace Xamlio
                     content.Children.Add(
                         new Image
                         {
-                            Height = 220,
+                            Height = 340,
                             Stretch = Stretch.UniformToFill,
                             Source = new BitmapImage(
                                 new Uri(motd.ImageUrl))
@@ -155,6 +154,7 @@ namespace Xamlio
                         ? "Message of the Day"
                         : motd.Title,
                     Content = content,
+                    MaxWidth = 1200,
                     PrimaryButtonText = "Dismiss",
                     DefaultButton = ContentDialogButton.Primary
                 };

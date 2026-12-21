@@ -3,9 +3,49 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <Grid
-        HorizontalAlignment="Stretch"
-        VerticalAlignment="Stretch">
+    <SplitView
+        x:Name="EpisodeNavigationSideMenu"
+        DisplayMode="Overlay"
+        PanePlacement="Left"
+        IsPaneOpen="False"
+        OpenPaneLength="330"
+        CompactPaneLength="0"
+        LightDismissOverlayMode="On">
+
+        <SplitView.Pane>
+            <Grid Background="#1B1929" Padding="24,28">
+                <StackPanel Spacing="16">
+                    <TextBlock
+                        FontSize="26"
+                        FontWeight="SemiBold"
+                        Text="Episode navigation" />
+
+                    <Button
+                        x:Name="PreviousEpisodeButton"
+                        HorizontalContentAlignment="Stretch"
+                        Click="PreviousEpisode_Click"
+                        Content="Previous episode"
+                        IsTabStop="True" />
+
+                    <Button
+                        x:Name="NextEpisodeButton"
+                        HorizontalContentAlignment="Stretch"
+                        Click="NextEpisode_Click"
+                        Content="Next episode"
+                        IsTabStop="True" />
+
+                    <TextBlock
+                        Margin="0,14,0,0"
+                        Foreground="#AAA6BD"
+                        Text="A: select    B: close"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </SplitView.Pane>
+
+        <Grid
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch">
 
         <Image
             x:Name="Backdrop"
@@ -116,11 +156,11 @@
                     Visibility="Collapsed"
                     IsTabStop="True"
                     AutomationProperties.Name="Toggle watched state">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Image
-                            Source="ms-appx:///Assets/Xbox_button_X.svg"
-                            Width="22"
-                            Height="22"
+                            Source="ms-appx:///Assets/XboxSeriesX_X.png"
+                            Width="30"
+                            Height="30"
                             Stretch="Uniform" />
                         <TextBlock
                             x:Name="MarkWatchedButtonText"
@@ -231,5 +271,6 @@
             IsActive="True"
             Width="64"
             Height="64" />
-    </Grid>
+        </Grid>
+    </SplitView>
 </Page>

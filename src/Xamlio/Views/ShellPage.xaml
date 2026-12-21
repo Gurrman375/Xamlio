@@ -5,90 +5,170 @@
     Background="{StaticResource AppBackgroundBrush}"
     XYFocusKeyboardNavigation="Disabled">
 
-    <Grid>
-        <NavigationView
-        x:Name="Nav"
+    <Page.Resources>
+        <Style x:Key="TopNavigationButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="10,0,10,0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="IsTabStop" Value="True" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="White" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="White" />
+        </Style>
+    </Page.Resources>
+
+    <Grid
+        x:Name="ShellLayout"
         Margin="{StaticResource TvSafeMargin}"
-        PaneDisplayMode="Top"
-        IsBackButtonVisible="Collapsed"
-        IsSettingsVisible="False"
-        IsTabStop="False"
-        XYFocusKeyboardNavigation="Disabled"
-        SizeChanged="Nav_SizeChanged"
-        SelectionChanged="Nav_SelectionChanged">
-        <NavigationView.MenuItems>
-            <NavigationViewItem Content="Board" Tag="board" Icon="Home" IsTabStop="False" />
-            <NavigationViewItem Content="Library" Tag="library" Icon="Library" IsTabStop="False" />
-            <NavigationViewItem Content="Search" Tag="search" Icon="Find" IsTabStop="False" />
-            <NavigationViewItem Content="Calendar" Tag="calendar" Icon="Calendar" IsTabStop="False" />
-            <NavigationViewItem Content="Addons" Tag="addons" Icon="Download" IsTabStop="False" />
-            <NavigationViewItem Content="Settings" Tag="settings" Icon="Setting" IsTabStop="False" />
+        XYFocusKeyboardNavigation="Enabled">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <NavigationViewItem
-                x:Name="MarkWatchedAction"
-                Tag="action-mark-watched"
-                Visibility="Collapsed"
-                IsTabStop="False"
-                Width="150"
-                HorizontalContentAlignment="Left"
-                ToolTipService.ToolTip="X: Mark focused episode watched or unwatched">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Image Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center">
-                        <Image.Source>
-                            <SvgImageSource UriSource="ms-appx:///Assets/Xbox_button_X.svg"
-                                RasterizePixelHeight="20"
-                                RasterizePixelWidth="20" />
-                        </Image.Source>
-                    </Image>
-                    <TextBlock Text="Mark watched" VerticalAlignment="Center" />
-                </StackPanel>
-            </NavigationViewItem>
-            <NavigationViewItem
-                x:Name="MarkBelowAction"
-                Tag="action-mark-below"
-                Visibility="Collapsed"
-                IsTabStop="False"
-                Width="150"
-                HorizontalContentAlignment="Left"
-                ToolTipService.ToolTip="Y: Mark focused and later episodes watched or unwatched">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Image Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center">
-                        <Image.Source>
-                            <SvgImageSource UriSource="ms-appx:///Assets/Xbox_button_Y.svg"
-                                RasterizePixelHeight="20"
-                                RasterizePixelWidth="20" />
-                        </Image.Source>
-                    </Image>
-                    <TextBlock Text="Watched below" VerticalAlignment="Center" />
-                </StackPanel>
-            </NavigationViewItem>
-            <NavigationViewItem
-                x:Name="BackgroundAction"
-                Tag="action-background"
-                Visibility="Collapsed"
-                IsTabStop="False"
-                Width="135"
-                HorizontalContentAlignment="Left"
-                ToolTipService.ToolTip="Menu: Change background image">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Image Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center">
-                        <Image.Source>
-                            <SvgImageSource UriSource="ms-appx:///Assets/Xbox_Menu_button.svg"
-                                RasterizePixelHeight="70"
-                                RasterizePixelWidth="70" />
-                        </Image.Source>
-                    </Image>
-                    <TextBlock Text="Background" VerticalAlignment="Center" />
-                </StackPanel>
-            </NavigationViewItem>
-        </NavigationView.MenuItems>
+        <Border
+            Grid.Row="0"
+            Background="#1B1929"
+            Padding="4,0">
+            <ScrollViewer
+                Height="40"
+                VerticalAlignment="Center"
+                HorizontalScrollBarVisibility="Hidden"
+                HorizontalScrollMode="Enabled"
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled">
+                <StackPanel
+                    x:Name="NavigationBar"
+                    Height="40"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="4">
+                <Button Tag="board" Click="NavigationButton_Click" Style="{StaticResource TopNavigationButtonStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="2" /></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Home" />
+                            <TextBlock Text="Board" />
+                        </StackPanel>
+                        <Border Grid.Row="1" Background="{StaticResource AccentPurpleBrush}" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
+                <Button Tag="library" Click="NavigationButton_Click" Style="{StaticResource TopNavigationButtonStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="2" /></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Library" />
+                            <TextBlock Text="Library" />
+                        </StackPanel>
+                        <Border Grid.Row="1" Background="{StaticResource AccentPurpleBrush}" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
+                <Button Tag="search" Click="NavigationButton_Click" Style="{StaticResource TopNavigationButtonStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="2" /></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Find" />
+                            <TextBlock Text="Search" />
+                        </StackPanel>
+                        <Border Grid.Row="1" Background="{StaticResource AccentPurpleBrush}" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
+                <Button Tag="calendar" Click="NavigationButton_Click" Style="{StaticResource TopNavigationButtonStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="2" /></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Calendar" />
+                            <TextBlock Text="Calendar" />
+                        </StackPanel>
+                        <Border Grid.Row="1" Background="{StaticResource AccentPurpleBrush}" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
+                <Button Tag="addons" Click="NavigationButton_Click" Style="{StaticResource TopNavigationButtonStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="2" /></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Download" />
+                            <TextBlock Text="Addons" />
+                        </StackPanel>
+                        <Border Grid.Row="1" Background="{StaticResource AccentPurpleBrush}" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
+                <Button Tag="settings" Click="NavigationButton_Click" Style="{StaticResource TopNavigationButtonStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="2" /></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Setting" />
+                            <TextBlock Text="Settings" />
+                        </StackPanel>
+                        <Border Grid.Row="1" Background="{StaticResource AccentPurpleBrush}" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
 
-        <Frame x:Name="ContentFrame" IsTabStop="False" />
-        </NavigationView>
+                <Button
+                    x:Name="MarkWatchedAction"
+                    Tag="action-mark-watched"
+                    Visibility="Collapsed"
+                    Click="NavigationButton_Click"
+                    Style="{StaticResource TopNavigationButtonStyle}"
+                    ToolTipService.ToolTip="X: Mark focused episode watched or unwatched">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_X.png"
+                               Width="30"
+                               Height="30"
+                               Stretch="Uniform" />
+                        <TextBlock Text="Mark watched" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="MarkBelowAction"
+                    Tag="action-mark-below"
+                    Visibility="Collapsed"
+                    Click="NavigationButton_Click"
+                    Style="{StaticResource TopNavigationButtonStyle}"
+                    ToolTipService.ToolTip="Y: Mark focused and later episodes watched or unwatched">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_Y.png"
+                               Width="30"
+                               Height="30"
+                               Stretch="Uniform" />
+                        <TextBlock Text="Watched below" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="BackgroundAction"
+                    Tag="action-background"
+                    Visibility="Collapsed"
+                    Click="NavigationButton_Click"
+                    Style="{StaticResource TopNavigationButtonStyle}"
+                    ToolTipService.ToolTip="Menu: Change background image">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_Menu.png"
+                               Width="30"
+                               Height="30"
+                               Stretch="Uniform" />
+                        <TextBlock Text="Background" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                    </StackPanel>
+                </ScrollViewer>
+        </Border>
+
+        <Frame
+            x:Name="ContentFrame"
+            Grid.Row="1"
+            IsTabStop="False" />
 
         <Border
             x:Name="MemoryBaselinePanel"
-            Margin="24,84,24,0"
+            Grid.Row="1"
+            Margin="24,16,24,0"
             Padding="10,5"
             HorizontalAlignment="Right"
             VerticalAlignment="Top"

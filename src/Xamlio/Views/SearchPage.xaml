@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     RequiresPointer="Never"
+    XYFocusKeyboardNavigation="Enabled"
     KeyDown="SearchPage_KeyDown"
     Loaded="SearchPage_Loaded">
 
@@ -54,6 +55,35 @@
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="VerticalContentAlignment" Value="Top" />
         </Style>
+
+        <Style x:Key="KeyboardButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="62" />
+            <Setter Property="Height" Value="52" />
+            <Setter Property="MinWidth" Value="62" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="Margin" Value="2" />
+        </Style>
+
+        <Style x:Key="KeyboardWideButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource KeyboardButtonStyle}">
+            <Setter Property="Width" Value="94" />
+            <Setter Property="MinWidth" Value="94" />
+        </Style>
+
+        <Style x:Key="KeyboardDoubleButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource KeyboardButtonStyle}">
+            <Setter Property="Width" Value="124" />
+            <Setter Property="MinWidth" Value="124" />
+        </Style>
+
+        <Style x:Key="KeyboardTallButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource KeyboardButtonStyle}">
+            <Setter Property="Height" Value="108" />
+        </Style>
     </Page.Resources>
 
     <Grid Padding="12">
@@ -62,15 +92,64 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TextBox x:Name="Query"
-                 Width="800"
-                 MaxWidth="800"
-                 HorizontalAlignment="Left"
-                 FontSize="22"
-                 Header="Search"
-                 PlaceholderText="Search movies and series"
-                 KeyDown="Query_KeyDown"
-                 InputScope="Search" />
+        <Grid Width="800" MaxWidth="800" HorizontalAlignment="Left">
+            <StackPanel>
+                <TextBox x:Name="Query"
+                         FontSize="22"
+                         Header="Search"
+                         PlaceholderText="Search movies and series"
+                         KeyDown="Query_KeyDown"
+                         Tapped="Query_Tapped"
+                         TextChanged="Query_TextChanged"
+                         InputScope="Search"
+                         IsReadOnly="True"
+                         PreventKeyboardDisplayOnProgrammaticFocus="True"
+                         IsTextPredictionEnabled="False"
+                         IsSpellCheckEnabled="False" />
+
+                <Border x:Name="SuggestionPanel"
+                        Background="#24213A"
+                        BorderBrush="#5A567A"
+                        BorderThickness="1"
+                        Margin="0,4,0,0"
+                        Visibility="Collapsed">
+                    <ListView x:Name="Suggestions"
+                              ItemsSource="{Binding}"
+                              MaxHeight="360"
+                              SelectionMode="Single"
+                              IsItemClickEnabled="True"
+                              IsTabStop="True"
+                              ItemClick="Suggestion_ItemClick"
+                              ScrollViewer.VerticalScrollBarVisibility="Hidden">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Padding="8" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="42" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="42"
+                                            Height="60"
+                                            Background="#2A2840">
+                                        <Image Source="{Binding Poster}"
+                                               Stretch="UniformToFill" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1"
+                                                VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontSize="18"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Type}"
+                                                   Foreground="{StaticResource MutedTextBrush}"
+                                                   FontSize="13" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Border>
+            </StackPanel>
+        </Grid>
 
         <ScrollViewer Grid.Row="1"
                       Margin="0,18,0,0"
@@ -125,5 +204,199 @@
                    Text="Press A on the search box to type, then Menu/Enter to search."
                    TextAlignment="Center"
                    TextWrapping="Wrap" />
+
+        <Grid x:Name="KeyboardOverlay"
+              Grid.RowSpan="2"
+              Background="#990C0B14"
+              XYFocusKeyboardNavigation="Disabled"
+              Visibility="Collapsed">
+            <Border Width="1040"
+                    MaxWidth="1040"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,0,20"
+                    Padding="18"
+                    Background="#24213A"
+                    BorderBrush="#5A567A"
+                    BorderThickness="2"
+                    CornerRadius="8">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <TextBlock Text="Smart search"
+                                   FontSize="22"
+                                   FontWeight="SemiBold" />
+                        <TextBlock x:Name="KeyboardMode"
+                                   HorizontalAlignment="Right"
+                                   Foreground="{StaticResource MutedTextBrush}"
+                                   Text="ABC" />
+                    </Grid>
+
+                    <Border x:Name="KeyboardSuggestionPanel"
+                            Background="#171526"
+                            Margin="0,0,0,12"
+                            Visibility="Collapsed">
+                        <ListView x:Name="KeyboardSuggestions"
+                                  Height="92"
+                                  ItemsSource="{Binding}"
+                                  SelectionMode="Single"
+                                  IsItemClickEnabled="True"
+                                  IsTabStop="True"
+                                  ItemClick="Suggestion_ItemClick"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                                  ScrollViewer.VerticalScrollBarVisibility="Hidden">
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsStackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Width="210" Padding="8">
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontSize="16"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Type}"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource MutedTextBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Border>
+
+                    <Grid x:Name="KeyboardGrid"
+                          HorizontalAlignment="Center">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="52" />
+                            <RowDefinition Height="52" />
+                            <RowDefinition Height="52" />
+                            <RowDefinition Height="52" />
+                            <RowDefinition Height="52" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="62" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="KeyboardSymbolsButton"
+                                Grid.Row="0"
+                                Grid.RowSpan="2"
+                                Grid.Column="0"
+                                Tag="SYSTEM_KEYBOARD"
+                                Content="⌨"
+                                Style="{StaticResource KeyboardTallButtonStyle}"
+                                />
+                        <StackPanel x:Name="KeyboardRow0"
+                                    Grid.Row="0"
+                                    Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Spacing="0">
+                        <Button Tag="1" Content="1" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="2" Content="2" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="3" Content="3" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="4" Content="4" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="5" Content="5" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="6" Content="6" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="7" Content="7" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="8" Content="8" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="9" Content="9" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="0" Content="0" Style="{StaticResource KeyboardButtonStyle}" />
+                        </StackPanel>
+                        <Button x:Name="KeyboardDeleteButton"
+                                Grid.Row="0"
+                                Grid.RowSpan="2"
+                                Grid.Column="2"
+                                Tag="BACKSPACE"
+                                Content="⌫"
+                                Style="{StaticResource KeyboardTallButtonStyle}"
+                                />
+                        <StackPanel x:Name="KeyboardRow1"
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Spacing="0">
+                        <Button x:Name="KeyboardQ" Tag="Q" Content="Q" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="W" Content="W" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="E" Content="E" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="R" Content="R" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="T" Content="T" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="Y" Content="Y" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="U" Content="U" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="I" Content="I" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="O" Content="O" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="P" Content="P" Style="{StaticResource KeyboardButtonStyle}" />
+                        </StackPanel>
+                        <StackPanel x:Name="KeyboardRow2"
+                                    Grid.Row="2"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="3"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Spacing="0">
+                        <Button Tag="A" Content="A" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="S" Content="S" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="D" Content="D" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="F" Content="F" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="G" Content="G" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="H" Content="H" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="J" Content="J" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="K" Content="K" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="L" Content="L" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="&quot;" Content="&quot;" Style="{StaticResource KeyboardButtonStyle}" />
+                        </StackPanel>
+                        <Button x:Name="KeyboardShiftButton"
+                                Grid.Row="2"
+                                Grid.RowSpan="2"
+                                Grid.Column="0"
+                                Tag="SHIFT"
+                                Content="⇧"
+                                Style="{StaticResource KeyboardTallButtonStyle}"
+                                />
+                        <StackPanel x:Name="KeyboardRow3"
+                                    Grid.Row="3"
+                                    Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Spacing="0">
+                        <Button Tag="Z" Content="Z" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="X" Content="X" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="C" Content="C" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="V" Content="V" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="B" Content="B" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="N" Content="N" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="M" Content="M" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag=":" Content=":" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag=";" Content=";" Style="{StaticResource KeyboardButtonStyle}" />
+                        <Button Tag="!" Content="!" Style="{StaticResource KeyboardButtonStyle}" />
+                        </StackPanel>
+                        <Button x:Name="KeyboardClearButton"
+                                Grid.Row="2"
+                                Grid.RowSpan="2"
+                                Grid.Column="2"
+                                Tag="CLEAR"
+                                Content="Clear"
+                                Style="{StaticResource KeyboardTallButtonStyle}"
+                                />
+                        <StackPanel x:Name="KeyboardRow4"
+                                    Grid.Row="4"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="3"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Spacing="0">
+                        <Button Tag="SPACE" Content="Space" Width="680" MinWidth="680" Height="52" Padding="0" Margin="2" />
+                        <Button Tag="SEARCH" Content="⌕" Style="{StaticResource KeyboardWideButtonStyle}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="Use B to close the keyboard"
+                               HorizontalAlignment="Center"
+                               Margin="0,12,0,0"
+                               Foreground="{StaticResource MutedTextBrush}" />
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Page>

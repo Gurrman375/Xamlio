@@ -127,20 +127,41 @@
                     Text="Torrents need the Stremio streaming server running on another device on your network. Debrid and direct links play without it." />
 
                 <TextBlock
+                    Text="Search &amp; input"
+                    Style="{StaticResource SectionHeaderStyle}" />
+
+                <ToggleSwitch
+                    x:Name="SmartKeyboard"
+                    Header="Use smart keyboard for search"
+                    Toggled="SmartKeyboard_Toggled" />
+
+                <TextBlock
+                    Foreground="{StaticResource MutedTextBrush}"
+                    TextWrapping="Wrap"
+                    Text="When disabled, search uses the standard Xbox text keyboard instead of Xamlio's custom smart keyboard." />
+
+                <TextBlock
                     Text="Metadata &amp; artwork"
                     Style="{StaticResource SectionHeaderStyle}" />
 
                 <PasswordBox
                     x:Name="TmdbApiKey"
                     Header="TMDB API key (optional)"
+                    PlaceholderText="Use the menu button to copy/paste"
                     Width="600"
                     HorizontalAlignment="Left"
                     LostFocus="TmdbApiKey_LostFocus" />
 
+                <Button
+                    x:Name="GetTmdbApiKeyButton"
+                    Content="Get TMDB API key"
+                    HorizontalAlignment="Left"
+                    Click="GetTmdbApiKey_Click" />
+
                 <TextBlock
                     Foreground="{StaticResource MutedTextBrush}"
                     TextWrapping="Wrap"
-                    Text="When set, TMDB supplies show and movie backgrounds using the IMDb ID. Leave blank to use the metadata addon artwork." />
+                    Text="A TMDB API key enables improved show and movie backgrounds, episode stills, and trailer lookup from the movie page. Trailers are resolved from TMDB's YouTube result and played by Xamlio. Leave blank to use metadata addon artwork; the trailer button will remain locked." />
 
                 <TextBlock
                     x:Name="TmdbStatus"
@@ -234,7 +255,7 @@
                 <TextBlock
                     Foreground="{StaticResource MutedTextBrush}"
                     TextWrapping="Wrap"
-                    Text="Displays a small memory baseline on the main app shell while diagnostic logging is enabled." />
+                    Text="Displays a small memory baseline on the main app shell. This setting is independent of diagnostic logging." />
 
                 <StackPanel
                     Orientation="Horizontal"
@@ -289,6 +310,30 @@
                     x:Name="AllowAddonModification"
                     Header="Allow modifying installed addons"
                     Toggled="AllowAddonModification_Toggled" />
+
+                <TextBlock
+                    Text="Attribution"
+                    Style="{StaticResource SectionHeaderStyle}" />
+
+                <Image
+                    x:Name="TmdbAttributionLogo"
+                    Width="600"
+                    Height="44"
+                    HorizontalAlignment="Left"
+                    Stretch="Uniform"
+                    Source="ms-appx:///Assets/tmdb.png"
+                    Margin="0,4,0,4" />
+
+                <TextBlock
+                    Foreground="{StaticResource MutedTextBrush}"
+                    TextWrapping="Wrap"
+                    Text="This product uses the TMDB API but is not endorsed or certified by TMDB." />
+
+                <HyperlinkButton
+                    x:Name="TmdbAttributionLink"
+                    Content="TMDB attribution and terms"
+                    NavigateUri="https://www.themoviedb.org/about/logos-attribution?language=en-US"
+                    HorizontalAlignment="Left" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

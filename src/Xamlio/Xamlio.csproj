@@ -67,6 +67,7 @@
     <Compile Include="Services\AppLog.cs" />
     <Compile Include="Services\ReleaseReminderService.cs" />
     <Compile Include="Services\MotdService.cs" />
+    <Compile Include="Services\YoutubeResolver.cs" />
     <Compile Include="Controls\SwapChainPanelExtensions.cs" />
     <Compile Include="Controls\XamlioVideoView.cs" />
     <Compile Include="Views\BoardPage.xaml.cs">
@@ -156,13 +157,28 @@
     <Content Include="Assets\Wide310x150Logo.scale-125.png" />
     <Content Include="Assets\Wide310x150Logo.scale-150.png" />
     <Content Include="Assets\Wide310x150Logo.scale-400.png" />
-    <Content Include="Assets\Xbox_View_button.svg" />
-    <Content Include="Assets\Xbox_Menu_button.svg" />
-    <Content Include="Assets\Xbox_button_X.svg" />
-    <Content Include="Assets\Xbox_button_Y.svg" />
-    <Content Include="Assets\Xbox_button_A.svg" />
-    <Content Include="Assets\Xbox_button_B.svg" />
+    <Content Include="Assets\XboxSeriesX_Left_Stick_Click.png" />
+    <Content Include="Assets\XboxSeriesX_LT.png" />
+    <Content Include="Assets\XboxSeriesX_Menu.png" />
+    <Content Include="Assets\XboxSeriesX_RB.png" />
+    <Content Include="Assets\XboxSeriesX_Right_Stick.png" />
+    <Content Include="Assets\XboxSeriesX_Right_Stick_Click.png" />
+    <Content Include="Assets\XboxSeriesX_RT.png" />
+    <Content Include="Assets\XboxSeriesX_View.png" />
+    <Content Include="Assets\XboxSeriesX_X.png" />
+    <Content Include="Assets\XboxSeriesX_Y.png" />
+    <Content Include="Assets\XboxSeriesX_A.png" />
+    <Content Include="Assets\XboxSeriesX_B.png" />
+    <Content Include="Assets\XboxSeriesX_LB.png" />
+    <Content Include="Assets\XboxSeriesX_Left_Stick.png" />
+    <Content Include="Assets\like_unfilled.png" />
+    <Content Include="Assets\like_filled.png" />
+    <Content Include="Assets\heart_unfilled.png" />
+    <Content Include="Assets\heart_filled.png" />
+    <Content Include="Assets\library_unfilled.png" />
+    <Content Include="Assets\library_filled.png" />
     <Content Include="Assets\AbsoluteCinemaLogo.svg" />
+    <Content Include="Assets\tmdb.png" />
     <Content Include="Assets\motd.json" />
     <Content Include="Assets\motd-memory-update.png" />
     <None Include="Package.StoreAssociation.xml" />
@@ -235,6 +251,9 @@
     </PackageReference>
     <PackageReference Include="Newtonsoft.Json">
       <Version>13.0.4</Version>
+    </PackageReference>
+    <PackageReference Include="YoutubeExplode">
+      <Version>6.6.4</Version>
     </PackageReference>
   </ItemGroup>
   <ItemGroup>

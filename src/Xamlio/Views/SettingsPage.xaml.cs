@@ -162,6 +162,29 @@ namespace Xamlio.Views
             return false;
         }
 
+        private static bool IsEffectivelyFocusable(Control control)
+        {
+            if (control == null || !control.IsTabStop)
+                return false;
+
+            var current = (DependencyObject)control;
+            while (current != null)
+            {
+                var frameworkElement = current as FrameworkElement;
+                var ancestorControl = current as Control;
+                if (frameworkElement != null &&
+                    (frameworkElement.Visibility != Visibility.Visible ||
+                     (ancestorControl != null && !ancestorControl.IsEnabled)))
+                {
+                    return false;
+                }
+
+                current = Windows.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
+            }
+
+            return true;
+        }
+
         private List<Control> GetSettingsFocusableControls()
         {
             var controls = new List<Control>
@@ -173,7 +196,9 @@ namespace Xamlio.Views
                 CancelQrLoginButton,
                 LogoutButton,
                 ServerUrl,
+                SmartKeyboard,
                 TmdbApiKey,
+                GetTmdbApiKeyButton,
                 BlurUnwatchedEpisodeImages,
                 SubtitleLang,
                 AudioLang,
@@ -189,14 +214,12 @@ namespace Xamlio.Views
                 SaveLogButton,
                 ReleaseReminders,
                 TestReleaseNotificationButton,
-                AllowAddonModification
+                AllowAddonModification,
+                TmdbAttributionLink
             };
 
             return controls
-                .Where(control => control != null &&
-                    control.Visibility == Visibility.Visible &&
-                    control.IsEnabled &&
-                    control.IsTabStop)
+                .Where(IsEffectivelyFocusable)
                 .ToList();
         }
 
@@ -218,6 +241,9 @@ namespace Xamlio.Views
 
             ServerUrl.Text =
                 settings.StreamingServerUrl ?? "";
+
+            SmartKeyboard.IsOn =
+                settings.SmartKeyboardEnabled;
 
             TmdbApiKey.Password = settings.TmdbApiKey ?? "";
             UpdateTmdbStatus();
@@ -412,12 +438,37 @@ namespace Xamlio.Views
             UpdateTmdbStatus();
         }
 
+        private async void GetTmdbApiKey_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            const string tmdbApiSettingsUrl =
+                "https://www.themoviedb.org/settings/api";
+
+            try
+            {
+                var launched = await Launcher.LaunchUriAsync(
+                    new Uri(tmdbApiSettingsUrl));
+                if (!launched)
+                {
+                    AppLog.WriteLine(
+                        "[TMDB] Could not launch API settings page.");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[TMDB] Failed to launch API settings page: " +
+                    ex.Message);
+            }
+        }
+
         private void UpdateTmdbStatus()
         {
             TmdbStatus.Text = string.IsNullOrWhiteSpace(
                 AppServices.Settings.TmdbApiKey)
-                ? "TMDB artwork lookup is not configured; metadata addon artwork will be used."
-                : "TMDB API key saved. Background lookup is enabled.";
+                ? "TMDB is not configured; artwork uses addon data and movie trailers are unavailable."
+                : "TMDB API key saved. Backgrounds, episode artwork, and movie trailer lookup are enabled.";
         }
 
         private void BlurUnwatchedEpisodeImages_Toggled(
@@ -427,6 +478,15 @@ namespace Xamlio.Views
             if (!_initializing)
                 AppServices.Settings.BlurUnwatchedEpisodeImages =
                     BlurUnwatchedEpisodeImages.IsOn;
+        }
+
+        private void SmartKeyboard_Toggled(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!_initializing)
+                AppServices.Settings.SmartKeyboardEnabled =
+                    SmartKeyboard.IsOn;
         }
 
         private void ShowMemoryUsage_Toggled(
@@ -442,7 +502,7 @@ namespace Xamlio.Views
             object sender,
             RoutedEventArgs e)
         {
-            if (!_initializing && LoggingEnabled.IsOn)
+            if (!_initializing)
                 AppServices.Settings.ShowMemoryUsageOutsidePlayer =
                     ShowMemoryUsageOutsidePlayer.IsOn;
         }
@@ -473,21 +533,19 @@ namespace Xamlio.Views
             SaveLogButton.IsEnabled = enabled;
             TestReleaseNotificationButton.IsEnabled = enabled;
             ShowMemoryUsage.IsEnabled = enabled;
-            ShowMemoryUsageOutsidePlayer.IsEnabled = enabled;
+            // The shell memory baseline is independently useful for checking
+            // app usage, so logging should not hide or reset it.
+            ShowMemoryUsageOutsidePlayer.IsEnabled = true;
             if (!enabled)
             {
                 ShowMemoryUsage.IsOn = false;
                 AppServices.Settings.ShowMemoryUsage = false;
-                ShowMemoryUsageOutsidePlayer.IsOn = false;
-                AppServices.Settings.ShowMemoryUsageOutsidePlayer = false;
             }
-            else
-            {
-                ShowMemoryUsage.IsOn =
-                    AppServices.Settings.ShowMemoryUsage;
-                ShowMemoryUsageOutsidePlayer.IsOn =
-                    AppServices.Settings.ShowMemoryUsageOutsidePlayer;
-            }
+
+            ShowMemoryUsage.IsOn =
+                AppServices.Settings.ShowMemoryUsage;
+            ShowMemoryUsageOutsidePlayer.IsOn =
+                AppServices.Settings.ShowMemoryUsageOutsidePlayer;
         }
 
         private async void SaveLog_Click(

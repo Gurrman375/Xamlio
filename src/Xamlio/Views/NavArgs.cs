@@ -27,6 +27,8 @@ namespace Xamlio.Views
     public class PlayerArgs
     {
         public string Url { get; set; }
+        public string AudioUrl { get; set; }
+        public bool IsTrailer { get; set; }
         public string VideoId { get; set; }
         public string Type { get; set; }
         public string MetaId { get; set; }

@@ -1,81 +1,62 @@
-## GitHub preview — 2026-12-12
+## Xamlio 1.0.39 — unpublished changes
 
-### Playback memory and diagnostics
+### Playback, trailers, and player stability
 
-- Added the Xbox `hevcPlayback` capability and expanded video-player memory diagnostics for supported builds, including the observed approximately 3.3 GB app memory limit.
-- Kept hardware rendering as the default while retaining WARP/software fallback and graphics-memory recovery paths.
-- Increased the subtitle recovery memory threshold to 2 GB and added clearer subtitle recovery status messages.
-- Added an optional setting to display baseline memory usage outside the player and log the measured app and system limits.
+- Added YouTube playback through YoutubeExplode with visitor rotation, muxed-stream selection, adaptive video/audio selection, and clearer resolution errors.
+- Added LibVLC input-slave playback for separate YouTube video and audio streams with network caching and YouTube referrer handling.
+- Added TMDB trailer lookup and trailer selection for movie and series pages.
+- Added a locked `View trailer` button when no TMDB API key is configured.
+- Added trailer buffering indicators, visible trailer failure messages, and trailer-specific diagnostics.
+- Trailers no longer save resume position, update watched state, synchronize playback, or trigger next-episode behavior.
+- Added safer player teardown, graphics recovery, WARP fallback, hardware-rendering defaults, subtitle recovery, and expanded playback diagnostics.
+- Added HEVC playback capability support and increased the subtitle recovery memory threshold to 2 GB.
+- Added optional memory-baseline reporting outside the player, including app and system memory-limit logging.
+- Added volume controls, optional volume boost up to 200%, X/Y volume adjustment, and a fading volume indicator.
 
-### Episode artwork and stream selection
+### Stream selection and episode navigation
 
-- Added TMDB episode-art fallback for addons that provide no usable thumbnail.
-- Added a flattened overall-episode fallback for shows whose TMDB seasons do not match Stremio season numbering.
-- Cached resolved TMDB thumbnails by show and overall episode number.
-- Passed the resolved or cached episode thumbnail into the stream selector instead of reverting to the original missing addon thumbnail.
-- Added logging for thumbnail failures, TMDB catalog fallback, cached image use, and stream-preview image selection.
+- Added clearer stream capability labels for playable streams, streams that may have issues, external website links, and unsupported torrents.
+- Added codec metadata propagation and YouTube trailer labeling with a blue status indicator.
+- Added a View-button episode navigation menu to the stream-selection page with previous/next episode actions.
+- Added B-button menu dismissal and safe navigation between episodes.
+- Reused cached or resolved episode artwork in stream selection and episode navigation.
+- Added TMDB episode-art fallback for missing addon thumbnails, including flattened overall-episode handling when TMDB season numbering differs from Stremio.
 
-### MOTD and testing
+### Detail pages and library features
 
-- Updated MOTD loading to use the raw GitHub-hosted JSON source and support DEV-tagged GitHub test announcements.
-- Added a new GitHub-preview MOTD graphic showing the Xamlio icon beside expanded RAM capacity.
+- Added title-logo artwork from MetaHub with title-text fallback when a logo is unavailable.
+- Added Like and Love controls using the Stremio rating service, with filled and unfilled icon states.
+- Added Add to library and Remove from library controls backed by Stremio library membership updates.
+- Disabled rating and library actions for guests while showing sign-in guidance.
+- Added trailer status and error messaging on detail pages.
+- Added TMDB attribution artwork, notice, and terms link to Settings.
 
-### MOTD and startup experience
+### Search and keyboard input
 
-- Added startup MOTD loading before the interactive shell is available.
-- Added remote MOTD loading with cached and embedded offline fallbacks.
-- Added support for MOTD titles, text, and optional images.
-- Added a modal MOTD popup that requires pressing A on Dismiss.
-- Added MOTD dismissal persistence by message ID.
-- Added a packaged MOTD example and artwork asset for offline testing.
+- Added a custom Xbox-style smart search keyboard with controller navigation, symbols, shift/caps-lock handling, delete, clear, space, search, and Microsoft keyboard fallback.
+- Added debounced smart search suggestions inside the custom keyboard.
+- Removed suggestions from the normal search bar while preserving them in the custom keyboard.
+- Added a Settings switch to disable the smart keyboard and use the standard Xbox keyboard.
+- Improved search-result scrolling beyond the initially visible titles.
+- Fixed search D-pad navigation and moved thumbstick result navigation to XAML focus handling to prevent duplicate movement.
 
-### Addon management
+### Navigation and controller UI
 
-- Added a dedicated Addons page for adding, filtering, configuring, and removing addons.
-- Added addon category filtering for catalogs, metadata, streams, subtitles, and other resources.
-- Added configurable-addon detection from manifest behavior hints and a Configure action.
-- Separated Configure and Remove actions so addons without configuration pages can still be removed.
-- Kept repository default addons read-only.
-- Added protection for account-provided addons, with an opt-in setting for modifying installed addons.
-- Added addon replacement by matching the addon domain and disabling the replaced installed entry.
-- Added addon logo handling for raster and SVG sources, including the Absolute Cinema compatibility asset.
-- Added addon logo diagnostics for source creation, successful loads, and image failures.
-- Moved installed-addon modification control into Settings while removing duplicate addon management controls from Settings.
+- Replaced the system NavigationView with a custom navigation bar to remove the unwanted transparent pane.
+- Added active-page indicators and preserved the main navigation order: Board, Library, Search, Calendar, Addons, and Settings.
+- Added View-button handling for the stream episode menu and suppressed the unused system navigation pane elsewhere.
+- Replaced Xbox button SVG references with packaged Xbox Series X PNG assets and enlarged/aligned the displayed controls.
+- Kept X/Y/Menu action labels centered with their controller icons.
 
-### Player stability and graphics
+### MOTD, addons, and settings
 
-- Replaced the LibVLC video surface integration with a Vortice-backed Direct3D 11 composition swap chain.
-- Added explicit swap-chain detachment, device flushing, and surface cleanup during navigation and disposal.
-- Added swap-chain recreation and WARP fallback when graphics updates or device operations fail.
-- Added graphics-device, swap-chain, and local/non-local video-memory diagnostics.
-- Added high graphics-memory detection and recovery logging.
-- Added a playback policy that uses software decoding/WARP for HEVC streams and hardware decoding for other streams when available.
-- Added HDR suppression when graphics memory is under pressure.
-- Added codec hints from stream metadata and filenames to guide the decoding policy.
-- Added safer EOF handling with callback logging, duplicate-completion protection, and bounded watch-state/next-episode requests.
-- Added clean return behavior after playback completion when no next episode is available.
-- Added managed-memory collection and additional player lifecycle diagnostics after playback disposal.
+- Added startup MOTD loading with remote GitHub JSON, cached/embedded fallback content, optional images, DEV-tag testing, and persistent dismissal.
+- Added addon management for adding, filtering, configuring, removing, and replacing addons by domain.
+- Kept repository defaults read-only and added an opt-in setting for modifying installed account addons.
+- Grouped Settings into account, playback, metadata, subtitle/audio, display, diagnostics, notifications, addons, and attribution sections.
+- Improved Settings controller navigation and fixed duplicate D-pad movement.
+- Added TMDB API-key guidance and a shortcut to obtain a key.
 
-### Audio and player controls
+### Packaging
 
-- Added an in-player volume button and slider.
-- Added an optional setting to raise volume above 100%, up to 200%, with an audio clipping/distortion warning.
-- Added X/Y controller volume adjustments in 5% steps.
-- Added a fading on-screen volume indicator.
-- Kept volume controls disabled while audio passthrough is active.
-
-### Stream selection and navigation
-
-- Added stream capability labels for streams that work well with the player, may have playback issues, open an external website, or are not playable torrents.
-- Added direct-link and external-link detection so WatchHub-style website links are identified separately from video streams.
-- Added codec metadata propagation from stream selection into playback.
-- Moved Search after Library and before Calendar in the main navigation.
-- Added the Addons page to the main navigation.
-
-### Settings and controller navigation
-
-- Grouped Settings into account, playback, metadata, subtitles and audio, display, diagnostics, notifications, and addon categories.
-- Updated Settings controller navigation to follow the visual control order one item at a time.
-- Suppressed duplicate XAML gamepad navigation and added D-pad input debouncing.
-- Added settings for volume boost and installed-addon modification.
-- Kept memory diagnostics and test-notification controls grouped under diagnostics and notifications.
+- Updated the package version to `1.0.39.0`.

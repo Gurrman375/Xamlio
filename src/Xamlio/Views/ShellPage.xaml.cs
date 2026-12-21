@@ -12,7 +12,7 @@ namespace Xamlio.Views
 {
     public sealed partial class ShellPage : Page
     {
-        private NavigationViewItem _lastContentItem;
+        private Button _lastContentButton;
         private string _pendingToastType;
         private string _pendingToastId;
         private readonly DispatcherTimer _memoryBaselineTimer;
@@ -58,13 +58,13 @@ namespace Xamlio.Views
             _memoryBaselineTimer.Start();
             UpdateMemoryBaseline("shell-loaded");
 
-            if (Nav.SelectedItem == null &&
-                Nav.MenuItems.Count > 0)
+            if (ContentFrame.Content == null)
             {
-                Nav.SelectedItem = Nav.MenuItems[0];
+                SetActiveNavigationButton("board");
+                NavigateToPage("board");
             }
-
-            _lastContentItem = Nav.SelectedItem as NavigationViewItem;
+            else if (_lastContentButton == null)
+                SetActiveNavigationButton("board");
 
             FocusContentAfterNavigation();
 
@@ -82,14 +82,13 @@ namespace Xamlio.Views
 
         private void UpdateMemoryBaseline(string reason)
         {
-            var diagnosticsEnabled = AppLog.IsEnabled &&
-                AppServices.Settings.LoggingEnabled &&
+            var memoryBaselineEnabled =
                 AppServices.Settings.ShowMemoryUsageOutsidePlayer;
-            MemoryBaselinePanel.Visibility = diagnosticsEnabled
+            MemoryBaselinePanel.Visibility = memoryBaselineEnabled
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
-            if (!diagnosticsEnabled)
+            if (!memoryBaselineEnabled)
                 return;
 
             try
@@ -141,10 +140,25 @@ namespace Xamlio.Views
         private bool HandleControllerKey(VirtualKey key)
         {
             // Menu/Start is handled exclusively by the Windows.Gaming.Input polling
-            // in the active page. Prevent NavigationView from interpreting it
-            // as its own menu/overflow command and opening a blank popup.
+            // in the active page. Prevent shell controls from interpreting it as
+            // a menu/overflow command and opening a blank popup.
             if (key == VirtualKey.GamepadMenu)
                 return true;
+
+            // View is an episode-action menu on the stream-selection page. On
+            // all other pages it is intentionally consumed by the custom shell.
+            if (key == VirtualKey.GamepadView)
+            {
+                var streams = ContentFrame.Content as StreamsPage;
+                if (streams != null && streams.ShowEpisodeNavigationMenu())
+                    return true;
+
+                // The app uses a custom top navigation bar, so there is no system
+                // navigation pane to open on other pages.
+                AppLog.WriteLine(
+                    "[Controller] suppressed default View navigation pane.");
+                return true;
+            }
 
             if (key == VirtualKey.GamepadLeftShoulder)
             {
@@ -169,35 +183,22 @@ namespace Xamlio.Views
             MarkWatchedAction.Visibility = visibility;
             MarkBelowAction.Visibility = visibility;
             BackgroundAction.Visibility = visibility;
-            PositionEpisodeActions();
-        }
-
-        private void Nav_SizeChanged(
-            object sender,
-            SizeChangedEventArgs e)
-        {
-            PositionEpisodeActions();
-        }
-
-        private void PositionEpisodeActions()
-        {
-            // FooterMenuItems are laid out at the trailing edge in top mode,
-            // avoiding the overflow flyout used by the main menu.
         }
 
         private void SelectAdjacentTab(int direction)
         {
-            var items = Nav.MenuItems
-                .OfType<NavigationViewItem>()
+            var items = NavigationBar.Children
+                .OfType<Button>()
                 .Where(item => item.Visibility == Visibility.Visible &&
-                    item.IsEnabled)
+                    item.IsEnabled &&
+                    !IsEpisodeAction(item.Tag as string))
                 .ToList();
 
             if (items.Count == 0)
                 return;
 
             var currentIndex = items.FindIndex(
-                item => ReferenceEquals(item, Nav.SelectedItem));
+                item => ReferenceEquals(item, _lastContentButton));
 
             if (currentIndex < 0)
                 currentIndex = 0;
@@ -209,11 +210,16 @@ namespace Xamlio.Views
             else if (nextIndex >= items.Count)
                 nextIndex = 0;
 
-            Nav.SelectedItem = items[nextIndex];
+            var next = items[nextIndex];
+            HandleNavigationTag(next.Tag as string, next);
         }
 
         public bool TryGoBack()
         {
+            var streams = ContentFrame.Content as StreamsPage;
+            if (streams != null && streams.TryCloseEpisodeNavigationMenu())
+                return true;
+
             if (!ContentFrame.CanGoBack)
                 return false;
 
@@ -252,14 +258,7 @@ namespace Xamlio.Views
 
         public void RestorePlaybackPath(PlayerArgs args)
         {
-            var libraryItem = Nav.MenuItems
-                .OfType<NavigationViewItem>()
-                .FirstOrDefault(item =>
-                    string.Equals(item.Tag as string, "library",
-                        StringComparison.OrdinalIgnoreCase));
-
-            if (libraryItem != null)
-                Nav.SelectedItem = libraryItem;
+            SetActiveNavigationButton("library");
 
             ContentFrame.Navigate(typeof(LibraryPage));
             ContentFrame.BackStack.Clear();
@@ -291,16 +290,17 @@ namespace Xamlio.Views
             ContentFrame.Navigate(typeof(StreamsPage), args);
         }
 
-        private void Nav_SelectionChanged(
-            NavigationView sender,
-            NavigationViewSelectionChangedEventArgs args)
+        private void NavigationButton_Click(
+            object sender,
+            RoutedEventArgs e)
         {
-            var tag =
-                (args.SelectedItem as NavigationViewItem)?.Tag as string;
+            var button = sender as Button;
+            HandleNavigationTag(button?.Tag as string, button);
+        }
 
-            if (tag == "action-mark-watched" ||
-                tag == "action-mark-below" ||
-                tag == "action-background")
+        private void HandleNavigationTag(string tag, Button sourceButton)
+        {
+            if (IsEpisodeAction(tag))
             {
                 var detail = ContentFrame.Content as DetailPage;
                 if (detail != null)
@@ -317,7 +317,16 @@ namespace Xamlio.Views
                 return;
             }
 
-            _lastContentItem = args.SelectedItem as NavigationViewItem;
+            SetActiveNavigationButton(
+                sourceButton?.Tag as string ?? tag);
+
+            NavigateToPage(tag);
+        }
+
+        private void NavigateToPage(string tag)
+        {
+            if (string.IsNullOrWhiteSpace(tag))
+                tag = "board";
 
             Type page;
 
@@ -352,14 +361,48 @@ namespace Xamlio.Views
             FocusContentAfterNavigation();
         }
 
+        private static bool IsEpisodeAction(string tag)
+        {
+            return tag == "action-mark-watched" ||
+                tag == "action-mark-below" ||
+                tag == "action-background";
+        }
+
+        private void SetActiveNavigationButton(string tag)
+        {
+            var buttons = NavigationBar.Children
+                .OfType<Button>()
+                .Where(item => !IsEpisodeAction(item.Tag as string))
+                .ToList();
+
+            foreach (var navigationButton in buttons)
+            {
+                var indicator = (navigationButton.Content as Grid)?.Children
+                    .OfType<Border>()
+                    .FirstOrDefault();
+                if (indicator != null)
+                    indicator.Visibility = Visibility.Collapsed;
+            }
+
+            var button = buttons.FirstOrDefault(item =>
+                    string.Equals(item.Tag as string, tag,
+                        StringComparison.OrdinalIgnoreCase));
+
+            if (button != null)
+            {
+                _lastContentButton = button;
+                var indicator = (button.Content as Grid)?.Children
+                    .OfType<Border>()
+                    .FirstOrDefault();
+                if (indicator != null)
+                    indicator.Visibility = Visibility.Visible;
+            }
+        }
+
         private void RestoreContentSelection()
         {
-            var item = _lastContentItem ?? Nav.MenuItems
-                .OfType<NavigationViewItem>()
-                .FirstOrDefault(candidate =>
-                    candidate.Tag as string == "library");
-            if (item != null)
-                Nav.SelectedItem = item;
+            if (_lastContentButton == null)
+                SetActiveNavigationButton("library");
         }
 
         private async void FocusContentAfterNavigation()
@@ -413,7 +456,7 @@ namespace Xamlio.Views
 
         public void ApplyDisplayMargins()
         {
-            Nav.Margin = AppServices.Settings.UseTvSafeMargin
+            ShellLayout.Margin = AppServices.Settings.UseTvSafeMargin
                 ? new Thickness(48, 27, 48, 27)
                 : new Thickness(0);
         }

@@ -19,16 +19,24 @@ namespace Stremio.Core.Streaming
             return !string.IsNullOrEmpty(stream.Url);
         }
 
+        public static bool IsYouTube(Stream stream)
+        {
+            return !string.IsNullOrWhiteSpace(stream?.YtId);
+        }
+
         // True when the stream can be played at all with the given settings.
         public static bool IsPlayable(Stream stream, string streamingServerUrl)
         {
             if (IsDirect(stream))
                 return true;
+            if (IsYouTube(stream))
+                return true;
             return !string.IsNullOrEmpty(stream.InfoHash) && !string.IsNullOrEmpty(streamingServerUrl);
         }
 
         // Returns null when the stream cannot be played (for example a torrent with no streaming server configured,
-        // a YouTube id, or an external link).
+        // a YouTube id, or an external link). YouTube IDs are resolved by the
+        // UI into direct media URLs before LibVLC is started.
         public static PlayableStream Resolve(Stream stream, string streamingServerUrl)
         {
             string url = null;

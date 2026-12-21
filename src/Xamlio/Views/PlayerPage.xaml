@@ -73,7 +73,12 @@
             x:Name="Buffering"
             Width="72"
             Height="72"
-            IsActive="True" />
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Foreground="White"
+            IsHitTestVisible="False"
+            IsActive="False"
+            Visibility="Collapsed" />
 
         <TextBlock
             x:Name="SeekStatusText"

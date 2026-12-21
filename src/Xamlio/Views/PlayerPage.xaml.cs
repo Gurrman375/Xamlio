@@ -100,6 +100,7 @@ namespace Xamlio.Views
 
         private const long PlaybackSaveIntervalMs = 5000;
         private const long ServerSyncIntervalMs = 60000;
+        private const int YoutubeNetworkCachingMs = 3000;
         private const string PlaybackStatePrefix = "playbackState:";
         private const double HighGraphicsMemoryPercent = 80.0;
 
@@ -151,7 +152,9 @@ namespace Xamlio.Views
             _args = (PlayerArgs)e.Parameter;
             LogAppMemory("navigated-to");
             Video.LogGraphicsDiagnostics("navigated-to");
-            _resumeTimeMs = LoadSavedPlaybackTime(_args?.VideoId);
+            _resumeTimeMs = _args?.IsTrailer == true
+                ? 0
+                : LoadSavedPlaybackTime(_args?.VideoId);
             _resumeApplied = false;
             _completionHandled = false;
             _lastGraphicsDiagnosticsUtc = DateTime.MinValue;
@@ -435,6 +438,13 @@ namespace Xamlio.Views
                 var detail = string.IsNullOrWhiteSpace(_lastLibVlcError)
                     ? "The stream may be offline or unsupported."
                     : _lastLibVlcError;
+                if (_args?.IsTrailer == true)
+                {
+                    AppLog.WriteLine(
+                        "[Trailer] LibVLC playback failed, videoId=" +
+                        (_args?.VideoId ?? "") + ", urlHost=" +
+                        GetUrlHost(_args?.Url) + ", detail=" + detail);
+                }
                 ShowError("Playback failed: " + detail);
             });
             _player.EndReached += (s, a) =>
@@ -471,7 +481,7 @@ namespace Xamlio.Views
             Video.MediaPlayer = _player;
 
             AppLog.WriteLine("[PlayerLifecycle] assigning MediaPlayer to VideoView and starting media");
-            PlayMedia(_args.Url, _args.Headers, _args.Subtitles);
+            PlayMedia(_args.Url, _args.AudioUrl, _args.Headers, _args.Subtitles);
             _player.Paused += (s, a) => OnUi(() =>
             {
                 if (!_pauseForSeek)
@@ -486,6 +496,7 @@ namespace Xamlio.Views
 
         private void PlayMedia(
             string url,
+            string audioUrl,
             IDictionary<string, string> headers,
             IList<Subtitle> subtitles)
         {
@@ -507,6 +518,16 @@ namespace Xamlio.Views
                 (!AppServices.Settings.SubtitlesEnabled ? "disabled" : "default"));
             if (headers != null && headers.TryGetValue("User-Agent", out var userAgent))
                 media.AddOption(":http-user-agent=" + userAgent);
+            if (!string.IsNullOrWhiteSpace(audioUrl))
+            {
+                media.AddOption(":http-referrer=https://www.youtube.com/");
+                media.AddOption(":network-caching=" + YoutubeNetworkCachingMs);
+                media.AddOption(":input-slave=" + audioUrl);
+                AppLog.WriteLine(
+                    "[YouTube] LibVLC input-slave audio track attached, " +
+                    "videoId=" + (_args?.VideoId ?? "") +
+                    ", networkCachingMs=" + YoutubeNetworkCachingMs);
+            }
             if (!AppServices.Settings.SubtitlesEnabled)
                 media.AddOption(":sub-track-id=-1");
             if (_forceSoftwareDecoding)
@@ -701,6 +722,16 @@ namespace Xamlio.Views
             AppLog.WriteLine("[PlayerLifecycle] playback completion started, videoId=" +
                 (_args?.VideoId ?? "") + ", timeMs=" + PlaybackTime +
                 ", lengthMs=" + PlaybackLength);
+
+            if (_args?.IsTrailer == true)
+            {
+                AppLog.WriteLine(
+                    "[PlayerLifecycle] trailer ended; skipping resume and " +
+                    "Stremio watch-state updates");
+                ReturnFromCompletedPlayback("trailer-ended");
+                return;
+            }
+
             ShowTransientMessage("Playback finished. Returning…");
             SavePlaybackPosition("ended", true);
 
@@ -731,7 +762,7 @@ namespace Xamlio.Views
             object sender,
             RoutedEventArgs e)
         {
-            if (_completionHandled)
+            if (_completionHandled || _args?.IsTrailer == true)
                 return;
 
             _completionHandled = true;
@@ -798,7 +829,8 @@ namespace Xamlio.Views
         {
             NextEpisodeButton.Visibility = Visibility.Collapsed;
 
-            if (!string.Equals(_args?.Type, "series", StringComparison.OrdinalIgnoreCase) ||
+            if (_args?.IsTrailer == true ||
+                !string.Equals(_args?.Type, "series", StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrWhiteSpace(_args?.MetaId) ||
                 string.IsNullOrWhiteSpace(_args?.VideoId))
                 return;
@@ -986,7 +1018,7 @@ namespace Xamlio.Views
             LogAppMemory("activate-prepared-stream");
             AppLog.WriteLine("Starting next episode in existing player: videoId=" + _args.VideoId);
             ShowArtwork(_args.Background);
-            PlayMedia(_args.Url, _args.Headers, _args.Subtitles);
+            PlayMedia(_args.Url, _args.AudioUrl, _args.Headers, _args.Subtitles);
             return true;
         }
 
@@ -1157,7 +1189,8 @@ namespace Xamlio.Views
 
         private async Task MarkCurrentVideoWatchedAsync()
         {
-            if (!AppServices.Settings.IsLoggedIn ||
+            if (_args?.IsTrailer == true ||
+                !AppServices.Settings.IsLoggedIn ||
                 string.IsNullOrWhiteSpace(_args?.MetaId) ||
                 string.IsNullOrWhiteSpace(_args?.VideoId))
             {
@@ -1237,7 +1270,7 @@ namespace Xamlio.Views
             ApplySavedPlaybackPosition();
             Window.Current.CoreWindow.PointerCursor = null;
 
-            Buffering.IsActive = false;
+            SetBufferingIndicator(false);
             if (string.Equals(SeekStatusText.Text, "Seeking…", StringComparison.Ordinal))
                 SeekStatusText.Visibility = Visibility.Collapsed;
             if (!_transientMessageVisible)
@@ -1252,7 +1285,7 @@ namespace Xamlio.Views
 
         private void OnBuffering(float cache)
         {
-            Buffering.IsActive = cache < 100;
+            SetBufferingIndicator(cache < 100);
 
             if (_seekInProgress && !_pauseForSeek && cache >= 100)
                 ReleaseSeek("buffering-complete");
@@ -1264,6 +1297,17 @@ namespace Xamlio.Views
                     ", track=" + (_player?.AudioTrack ?? -1) +
                     ", timeMs=" + (_player?.Time ?? 0));
             }
+        }
+
+        private void SetBufferingIndicator(bool isBuffering)
+        {
+            if (Buffering == null)
+                return;
+
+            Buffering.IsActive = isBuffering;
+            Buffering.Visibility = isBuffering
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
 
         private static void LogAudio(string message)
@@ -1553,7 +1597,7 @@ namespace Xamlio.Views
         {
             _transientMessageTimer.Stop();
             _transientMessageVisible = false;
-            Buffering.IsActive = false;
+            SetBufferingIndicator(false);
             ErrorText.Visibility = Visibility.Collapsed;
             ShowStatusOverlay(message, false);
         }
@@ -1950,7 +1994,7 @@ namespace Xamlio.Views
             {
                 _pendingSeekTarget = targetMs;
                 _pendingSeekSource = source;
-                Buffering.IsActive = true;
+                SetBufferingIndicator(true);
                 AppLog.WriteLine("Seek queued: source=" + source +
                     ", targetMs=" + targetMs + ", reason=seek-in-progress");
                 return;
@@ -1975,7 +2019,7 @@ namespace Xamlio.Views
             _lastSeekTargetMs = target;
             SeekStatusText.Text = "Seeking…";
             SeekStatusText.Visibility = Visibility.Visible;
-            Buffering.IsActive = true;
+            SetBufferingIndicator(true);
 
             try
             {
@@ -2006,7 +2050,7 @@ namespace Xamlio.Views
             {
                 _seekInProgress = false;
                 _pauseForSeek = false;
-                Buffering.IsActive = false;
+                SetBufferingIndicator(false);
                 ShowSeekError("Seek failed: " + ex.Message);
                 AppLog.WriteLine("Seek failed: source=" + source +
                     ", type=" + ex.GetType().Name +
@@ -2021,7 +2065,7 @@ namespace Xamlio.Views
 
             _seekInProgress = false;
             _pauseForSeek = false;
-            Buffering.IsActive = false;
+            SetBufferingIndicator(false);
             if (string.Equals(SeekStatusText.Text, "Seeking…", StringComparison.Ordinal))
                 SeekStatusText.Visibility = Visibility.Collapsed;
             AppLog.WriteLine("Seek released: reason=" + reason);
@@ -2057,7 +2101,7 @@ namespace Xamlio.Views
 
         private void ShowSeekError(string message)
         {
-            Buffering.IsActive = false;
+            SetBufferingIndicator(false);
             SeekStatusText.Visibility = Visibility.Collapsed;
             ShowStatusOverlay(message, false);
             AppLog.WriteLine("[SeekDiagnostics] error-visible, message=" + message);
@@ -2067,7 +2111,8 @@ namespace Xamlio.Views
             string reason,
             bool forceServerSync = false)
         {
-            if (!HasPlayback ||
+            if (_args?.IsTrailer == true ||
+                !HasPlayback ||
                 _args == null ||
                 string.IsNullOrWhiteSpace(_args.VideoId))
             {
@@ -2122,7 +2167,8 @@ namespace Xamlio.Views
             var args = _args;
             var metaId = args?.MetaId;
             var videoId = args?.VideoId;
-            if (string.IsNullOrWhiteSpace(metaId) ||
+            if (args?.IsTrailer == true ||
+                string.IsNullOrWhiteSpace(metaId) ||
                 string.IsNullOrWhiteSpace(videoId) ||
                 !AppServices.Settings.IsLoggedIn ||
                 (!force &&

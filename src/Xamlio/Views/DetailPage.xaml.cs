@@ -154,6 +154,8 @@ namespace Xamlio.Views
         private bool _yButtonHeld;
         private bool _menuButtonHeld;
         private bool _bulkWatchUpdateInProgress;
+        private string _rating;
+        private bool _libraryActionInProgress;
 
         public DetailPage()
         {
@@ -172,6 +174,8 @@ namespace Xamlio.Views
             _menuButtonHeld = false;
             _gamepadTimer.Start();
             _args = (MetaArgs)e.Parameter;
+            ResetRatingButtons();
+            ResetLibraryButton();
             try
             {
                 await AppServices.EnsureAddonsLoadedAsync();
@@ -188,17 +192,25 @@ namespace Xamlio.Views
             if (_meta == null)
             {
                 (App.RootFrame?.Content as ShellPage)?.SetEpisodeActionsVisible(false);
+                ImdbTrailerButton.Visibility = Visibility.Collapsed;
                 ReminderButton.Visibility = Visibility.Collapsed;
                 Title.Text = "Couldn't load details";
+                ResetTitleLogo();
                 return;
             }
 
             Title.Text = _meta.Name ?? "";
+            LoadTitleLogo();
             Info.Text = string.Join("   ·   ", new[] { _meta.ReleaseInfo, _meta.Runtime,
                 _meta.ImdbRating != null ? "IMDb " + _meta.ImdbRating : null, string.Join(", ", _meta.Genres ?? new List<string>()) }
                 .Where(s => !string.IsNullOrEmpty(s)));
             Description.Text = _meta.Description ?? "";
             SetImage(Poster, _meta.Poster);
+            ConfigureRatingButtons();
+            _ = LoadRatingAsync();
+            ImdbTrailerButton.Visibility = Visibility.Collapsed;
+            TrailerStatus.Text = "";
+            TrailerStatus.Visibility = Visibility.Collapsed;
             ReminderButton.Visibility = Visibility.Visible;
             ReminderStatus.Text = "";
             UpdateReminderButton();
@@ -211,12 +223,22 @@ namespace Xamlio.Views
             SetImage(Backdrop, _detailBackground);
 
             await LoadWatchStateAsync();
+            ConfigureLibraryButton();
 
             var videos = _meta.Videos ?? new List<Video>();
             if (_args.Type == "movie" || videos.Count == 0)
             {
                 (App.RootFrame?.Content as ShellPage)?.SetEpisodeActionsVisible(false);
                 PlayButton.Visibility = Visibility.Visible;
+                ImdbTrailerButton.Visibility =
+                    string.IsNullOrWhiteSpace(_meta.Id)
+                        ? Visibility.Collapsed
+                        : Visibility.Visible;
+                ImdbTrailerButton.IsEnabled = !string.IsNullOrWhiteSpace(
+                    AppServices.Settings.TmdbApiKey);
+                ImdbTrailerButton.Content = ImdbTrailerButton.IsEnabled
+                    ? "View trailer"
+                    : "\uD83D\uDD12 View trailer";
                 PlayButton.Focus(FocusState.Programmatic);
                 return;
             }
@@ -297,6 +319,76 @@ namespace Xamlio.Views
                 image.Source = new BitmapImage(uri);
         }
 
+        private void ResetTitleLogo()
+        {
+            TitleLogo.Source = null;
+            TitleLogo.Visibility = Visibility.Collapsed;
+            Title.Visibility = Visibility.Visible;
+        }
+
+        private void LoadTitleLogo()
+        {
+            ResetTitleLogo();
+
+            var logoUrl = GetTitleLogoUrl(_meta?.Id);
+            if (logoUrl == null)
+            {
+                AppLog.WriteLine(
+                    "[Detail][Logo] no supported IMDb id, using title text, id=" +
+                    (_meta?.Id ?? ""));
+                return;
+            }
+
+            try
+            {
+                AppLog.WriteLine("[Detail][Logo] loading " + logoUrl);
+                TitleLogo.Source = new BitmapImage(new Uri(logoUrl));
+                TitleLogo.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[Detail][Logo] unable to create source: " + ex.Message);
+                ResetTitleLogo();
+            }
+        }
+
+        private static string GetTitleLogoUrl(string mediaId)
+        {
+            if (string.IsNullOrWhiteSpace(mediaId))
+                return null;
+
+            var imdbId = mediaId.Trim();
+            if (imdbId.StartsWith("tt", StringComparison.OrdinalIgnoreCase) &&
+                imdbId.All(char.IsLetterOrDigit))
+            {
+                return "https://images.metahub.space/logo/medium/" +
+                    Uri.EscapeDataString(imdbId) + "/img";
+            }
+
+            return null;
+        }
+
+        private void TitleLogo_ImageOpened(
+            object sender,
+            RoutedEventArgs e)
+        {
+            Title.Visibility = Visibility.Collapsed;
+            TitleLogo.Visibility = Visibility.Visible;
+            AppLog.WriteLine("[Detail][Logo] loaded, id=" + (_meta?.Id ?? ""));
+        }
+
+        private void TitleLogo_ImageFailed(
+            object sender,
+            ExceptionRoutedEventArgs e)
+        {
+            ResetTitleLogo();
+            AppLog.WriteLine(
+                "[Detail][Logo] failed, using title text, id=" +
+                (_meta?.Id ?? "") + ", error=" +
+                (e.ErrorMessage ?? "unknown"));
+        }
+
         private void SeasonPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             var label = SeasonPicker.SelectedItem as string;
@@ -374,6 +466,365 @@ namespace Xamlio.Views
                     Background = _meta.Background,
                     WatchStatus = ""
                 });
+        }
+
+        private async void ImdbTrailerButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (_meta == null || string.IsNullOrWhiteSpace(_meta.Id))
+                return;
+
+            ImdbTrailerButton.IsEnabled = false;
+            ImdbTrailerButton.Content = "Loading trailer...";
+            TrailerStatus.Text = "";
+            TrailerStatus.Visibility = Visibility.Collapsed;
+            try
+            {
+                AppLog.WriteLine(
+                    "[TMDBTrailer] detail button requested, imdbId=" + _meta.Id);
+                var youtubeId = await AppServices.GetTmdbTrailerYoutubeIdAsync(
+                    _meta.Id);
+                var playback = await YoutubeResolver.ResolveAsync(youtubeId);
+                if (playback == null || !playback.IsPlayable)
+                {
+                    var reason = playback?.Error ??
+                        "TMDB did not return a playable YouTube trailer.";
+                    TrailerStatus.Text = "Trailer unavailable: " + reason;
+                    TrailerStatus.Visibility = Visibility.Visible;
+                    AppLog.WriteLine(
+                        "[TMDBTrailer] detail button failed, imdbId=" +
+                        _meta.Id + ", reason=" + reason);
+                    return;
+                }
+
+                ShellPage.ShowPlayer(new PlayerArgs
+                {
+                    Url = playback.VideoUrl,
+                    AudioUrl = playback.AudioUrl,
+                    IsTrailer = true,
+                    VideoId = _meta.Id,
+                    Type = _args.Type,
+                    MetaId = _meta.Id,
+                    Title = _meta.Name,
+                    Background = _detailBackground ?? _meta.Background,
+                    AddonName = "TMDB trailers",
+                    StreamTitle = "TMDB trailer",
+                    Subtitles = new List<Subtitle>()
+                });
+            }
+            catch (Exception ex)
+            {
+                TrailerStatus.Text = "Trailer failed: " + ex.Message;
+                TrailerStatus.Visibility = Visibility.Visible;
+                AppLog.WriteLine(
+                    "[TMDBTrailer] detail button exception, imdbId=" +
+                    _meta.Id + ": " + ex.Message);
+            }
+            finally
+            {
+                ImdbTrailerButton.IsEnabled = !string.IsNullOrWhiteSpace(
+                    AppServices.Settings.TmdbApiKey);
+                ImdbTrailerButton.Content = ImdbTrailerButton.IsEnabled
+                    ? "View trailer"
+                    : "\uD83D\uDD12 View trailer";
+            }
+        }
+
+        private void ResetRatingButtons()
+        {
+            _rating = null;
+            RatingButtonsPanel.Visibility = Visibility.Collapsed;
+            RatingStatus.Text = "";
+            RatingStatus.Visibility = Visibility.Collapsed;
+            LikeButton.IsEnabled = false;
+            LoveButton.IsEnabled = false;
+            UpdateRatingButtonText();
+        }
+
+        private void ResetLibraryButton()
+        {
+            _libraryActionInProgress = false;
+            LibraryButton.Visibility = Visibility.Collapsed;
+            LibraryButton.IsEnabled = false;
+            LibraryStatus.Text = "";
+            LibraryStatus.Visibility = Visibility.Collapsed;
+            UpdateLibraryButtonVisual();
+        }
+
+        private bool IsLibrarySupported()
+        {
+            return _meta != null &&
+                !string.IsNullOrWhiteSpace(_meta.Id) &&
+                (string.Equals(_args?.Type, "movie", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(_args?.Type, "series", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private void ConfigureLibraryButton()
+        {
+            if (!IsLibrarySupported())
+            {
+                ResetLibraryButton();
+                return;
+            }
+
+            var signedIn = AppServices.Settings.IsLoggedIn;
+            LibraryButton.Visibility = Visibility.Visible;
+            LibraryButton.IsEnabled = signedIn && !_libraryActionInProgress;
+            if (!signedIn)
+            {
+                LibraryStatus.Text = "Sign in to manage your library.";
+                LibraryStatus.Visibility = Visibility.Visible;
+            }
+            else if (!_libraryActionInProgress &&
+                     string.Equals(
+                         LibraryStatus.Text,
+                         "Sign in to manage your library.",
+                         StringComparison.Ordinal))
+            {
+                LibraryStatus.Text = "";
+                LibraryStatus.Visibility = Visibility.Collapsed;
+            }
+
+            UpdateLibraryButtonVisual();
+        }
+
+        private void UpdateLibraryButtonVisual()
+        {
+            var inLibrary = _libraryItem != null && !_libraryItem.Removed;
+            LibraryIcon.Source = new BitmapImage(new Uri(
+                inLibrary
+                    ? "ms-appx:///Assets/library_filled.png"
+                    : "ms-appx:///Assets/library_unfilled.png"));
+            LibraryButtonText.Text = inLibrary
+                ? "Remove from library"
+                : "Add to library";
+        }
+
+        private async void LibraryButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!IsLibrarySupported() ||
+                !AppServices.Settings.IsLoggedIn ||
+                _libraryActionInProgress)
+            {
+                return;
+            }
+
+            var addToLibrary = _libraryItem == null || _libraryItem.Removed;
+            _libraryActionInProgress = true;
+            LibraryButton.IsEnabled = false;
+            LibraryStatus.Text = addToLibrary
+                ? "Adding to library..."
+                : "Removing from library...";
+            LibraryStatus.Visibility = Visibility.Visible;
+
+            try
+            {
+                await AppServices.Api.UpdateLibraryMembershipAsync(
+                    AppServices.Settings.AuthKey,
+                    _meta.Id,
+                    _args.Type,
+                    _meta.Name,
+                    _meta.Poster,
+                    !addToLibrary);
+
+                if (_libraryItem == null)
+                {
+                    _libraryItem = new LibraryItem
+                    {
+                        Id = _meta.Id,
+                        Name = _meta.Name,
+                        Type = _args.Type,
+                        Poster = _meta.Poster,
+                        Removed = false,
+                    };
+                }
+
+                _libraryItem.Removed = !addToLibrary;
+                LibraryStatus.Text = addToLibrary
+                    ? "Added to library."
+                    : "Removed from library.";
+                AppLog.WriteLine(
+                    "[Library] membership updated, id=" +
+                    _meta.Id + ", inLibrary=" + addToLibrary);
+            }
+            catch (Exception ex)
+            {
+                LibraryStatus.Text = "Library update failed: " + ex.Message;
+                AppLog.WriteLine(
+                    "[Library] membership update failed, id=" +
+                    (_meta?.Id ?? "") + ": " + ex.Message);
+            }
+            finally
+            {
+                _libraryActionInProgress = false;
+                ConfigureLibraryButton();
+            }
+        }
+
+        private bool IsRatingSupported()
+        {
+            var typeSupported = string.Equals(
+                    _args?.Type,
+                    "movie",
+                    StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(
+                    _args?.Type,
+                    "series",
+                    StringComparison.OrdinalIgnoreCase);
+            var id = _meta?.Id ?? "";
+            var idSupported = id.StartsWith("tt", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("tmdb", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("kitsu", StringComparison.OrdinalIgnoreCase);
+            return typeSupported && idSupported;
+        }
+
+        private void ConfigureRatingButtons()
+        {
+            if (!IsRatingSupported())
+            {
+                ResetRatingButtons();
+                return;
+            }
+
+            var signedIn = AppServices.Settings.IsLoggedIn;
+            RatingButtonsPanel.Visibility = Visibility.Visible;
+            LikeButton.IsEnabled = signedIn;
+            LoveButton.IsEnabled = signedIn;
+            if (!signedIn)
+            {
+                RatingStatus.Text = "Sign in to rate this title.";
+                RatingStatus.Visibility = Visibility.Visible;
+            }
+            else if (string.Equals(
+                    RatingStatus.Text,
+                    "Sign in to rate this title.",
+                    StringComparison.Ordinal))
+            {
+                RatingStatus.Text = "";
+                RatingStatus.Visibility = Visibility.Collapsed;
+            }
+            UpdateRatingButtonText();
+        }
+
+        private void UpdateRatingButtonText()
+        {
+            var liked = string.Equals(
+                    _rating,
+                    "liked",
+                    StringComparison.OrdinalIgnoreCase);
+            var loved = string.Equals(
+                    _rating,
+                    "loved",
+                    StringComparison.OrdinalIgnoreCase);
+
+            LikeIcon.Source = new BitmapImage(new Uri(
+                liked
+                    ? "ms-appx:///Assets/like_filled.png"
+                    : "ms-appx:///Assets/like_unfilled.png"));
+            LoveIcon.Source = new BitmapImage(new Uri(
+                loved
+                    ? "ms-appx:///Assets/heart_filled.png"
+                    : "ms-appx:///Assets/heart_unfilled.png"));
+            LikeButtonText.Text = liked ? "Liked" : "Like";
+            LoveButtonText.Text = loved ? "Loved" : "Love";
+        }
+
+        private async Task LoadRatingAsync()
+        {
+            if (!IsRatingSupported() || !AppServices.Settings.IsLoggedIn)
+                return;
+
+            try
+            {
+                var status = await AppServices.Api.GetRatingAsync(
+                    AppServices.Settings.AuthKey,
+                    _meta.Id,
+                    _args.Type);
+                _rating = NormalizeRating(status);
+                UpdateRatingButtonText();
+            }
+            catch (Exception ex)
+            {
+                RatingStatus.Text = "Rating unavailable: " + ex.Message;
+                RatingStatus.Visibility = Visibility.Visible;
+                AppLog.WriteLine(
+                    "[StremioRating] load failed, mediaId=" +
+                    (_meta?.Id ?? "") + ": " + ex.Message);
+            }
+        }
+
+        private async void LikeButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            await SetRatingAsync("liked");
+        }
+
+        private async void LoveButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            await SetRatingAsync("loved");
+        }
+
+        private async Task SetRatingAsync(string requestedRating)
+        {
+            if (!IsRatingSupported() || !AppServices.Settings.IsLoggedIn)
+                return;
+
+            var targetRating = string.Equals(
+                    _rating,
+                    requestedRating,
+                    StringComparison.OrdinalIgnoreCase)
+                ? null
+                : requestedRating;
+            LikeButton.IsEnabled = false;
+            LoveButton.IsEnabled = false;
+            RatingStatus.Text = "Saving rating...";
+            RatingStatus.Visibility = Visibility.Visible;
+
+            try
+            {
+                var responseRating = await AppServices.Api.SetRatingAsync(
+                    AppServices.Settings.AuthKey,
+                    _meta.Id,
+                    _args.Type,
+                    targetRating);
+                _rating = string.IsNullOrWhiteSpace(targetRating)
+                    ? null
+                    : NormalizeRating(responseRating) ?? targetRating;
+                RatingStatus.Text = "";
+                RatingStatus.Visibility = Visibility.Collapsed;
+                UpdateRatingButtonText();
+                AppLog.WriteLine(
+                    "[StremioRating] updated, mediaId=" +
+                    (_meta?.Id ?? "") + ", rating=" +
+                    (_rating ?? "none"));
+            }
+            catch (Exception ex)
+            {
+                RatingStatus.Text = "Rating failed: " + ex.Message;
+                RatingStatus.Visibility = Visibility.Visible;
+                AppLog.WriteLine(
+                    "[StremioRating] update failed, mediaId=" +
+                    (_meta?.Id ?? "") + ": " + ex.Message);
+            }
+            finally
+            {
+                ConfigureRatingButtons();
+            }
+        }
+
+        private static string NormalizeRating(string status)
+        {
+            if (string.Equals(status, "liked", StringComparison.OrdinalIgnoreCase))
+                return "liked";
+            if (string.Equals(status, "loved", StringComparison.OrdinalIgnoreCase))
+                return "loved";
+            return null;
         }
 
         private void Episodes_ItemClick(object sender, ItemClickEventArgs e)

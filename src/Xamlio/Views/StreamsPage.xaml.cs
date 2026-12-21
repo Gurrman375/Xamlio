@@ -40,8 +40,10 @@ namespace Xamlio.Views
         private readonly DispatcherTimer _gamepadTimer;
         private bool _xButtonHeld;
         private bool _yButtonHeld;
+        private bool _backButtonHeld;
         private LibraryItem _libraryItem;
         private List<Video> _episodeVideos = new List<Video>();
+        private List<Video> _episodeNavigationVideos = new List<Video>();
         private HashSet<string> _watchedVideoIds =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private string _episodePreviewThumbnail;
@@ -76,6 +78,7 @@ namespace Xamlio.Views
 
             _xButtonHeld = false;
             _yButtonHeld = false;
+            _backButtonHeld = false;
             _backgroundIndex = 0;
             _gamepadTimer.Start();
 
@@ -117,6 +120,7 @@ namespace Xamlio.Views
 
             _allStreams.Clear();
             _visibleStreams.Clear();
+            _episodeNavigationVideos = new List<Video>();
 
             _sources.Clear();
             _sources.Add("All");
@@ -206,6 +210,7 @@ namespace Xamlio.Views
         {
             _gamepadTimer.Stop();
             _loadCts?.Cancel();
+            EpisodeNavigationSideMenu.IsPaneOpen = false;
             base.OnNavigatedFrom(e);
         }
 
@@ -225,6 +230,77 @@ namespace Xamlio.Views
             }
 
             var stream = item.Stream;
+
+            var isYouTube = StreamResolver.IsYouTube(stream);
+
+            if (isYouTube)
+            {
+                var youtubePlayback = await YoutubeResolver.ResolveAsync(
+                    stream.YtId);
+                if (youtubePlayback?.IsPlayable == true)
+                {
+                    ShellPage.ShowPlayer(new PlayerArgs
+                    {
+                        Url = youtubePlayback.VideoUrl,
+                        AudioUrl = youtubePlayback.AudioUrl,
+                        IsTrailer = true,
+                        VideoId = _args.VideoId,
+                        Type = _args.Type,
+                        MetaId = _args.MetaId,
+                        Title = _args.Title,
+                        Background = GetCurrentBackground(),
+                        AddonName = stream.AddonName,
+                        AddonUrl = stream.AddonUrl,
+                        StreamTitle = stream.Label,
+                        Subtitles = new List<Subtitle>()
+                    });
+                    return;
+                }
+
+                AppLog.WriteLine(
+                    "[YouTube] YoutubeExplode could not resolve stream; " +
+                    "trying TMDB trailer fallback, ytId=" +
+                    (stream.YtId ?? ""));
+
+                // For series episodes, VideoId is the episode IMDb id. The
+                // title trailer belongs to the parent title, so use MetaId.
+                var trailerImdbId = string.Equals(
+                    _args.Type,
+                    "series",
+                    StringComparison.OrdinalIgnoreCase)
+                    ? _args.MetaId
+                    : _args.VideoId;
+                var tmdbYoutubeId = await AppServices
+                    .GetTmdbTrailerYoutubeIdAsync(trailerImdbId);
+                var tmdbPlayback = await YoutubeResolver.ResolveAsync(
+                    tmdbYoutubeId);
+
+                if (tmdbPlayback?.IsPlayable == true)
+                {
+                    ShellPage.ShowPlayer(new PlayerArgs
+                    {
+                        Url = tmdbPlayback.VideoUrl,
+                        AudioUrl = tmdbPlayback.AudioUrl,
+                        IsTrailer = true,
+                        VideoId = _args.VideoId,
+                        Type = _args.Type,
+                        MetaId = _args.MetaId,
+                        Title = _args.Title,
+                        Background = GetCurrentBackground(),
+                        AddonName = "TMDB trailers",
+                        AddonUrl = stream.AddonUrl,
+                        StreamTitle = "TMDB trailer",
+                        Subtitles = new List<Subtitle>()
+                    });
+                    return;
+                }
+
+                AppLog.WriteLine(
+                    "[TMDBTrailer] stream failed: no playable YouTube stream, " +
+                    "imdbId=" + (trailerImdbId ?? "") +
+                    ", ytId=" + (stream.YtId ?? ""));
+                return;
+            }
 
             var server =
                 AppServices.Settings.StreamingServerUrl;
@@ -249,7 +325,7 @@ namespace Xamlio.Views
             // This avoids unnecessary subtitle requests and prevents LibVLC from
             // attaching a large number of subtitle tracks at startup.
             var subtitles =
-                new List<Subtitle>(resolved.Subtitles ?? new List<Subtitle>());
+                new List<Subtitle>(resolved?.Subtitles ?? new List<Subtitle>());
 
             var text =
                 (stream.Name ?? "") + " " +
@@ -264,13 +340,15 @@ namespace Xamlio.Views
                 VideoId = _args.VideoId,
                 Type = _args.Type,
                 MetaId = _args.MetaId,
-                Headers = resolved.Headers,
+                Headers = resolved?.Headers,
                 Title = _args.Title,
                 Background = GetCurrentBackground(),
                 AddonName = stream.AddonName,
                 AddonUrl = stream.AddonUrl,
                 StreamTitle = stream.Label,
-                Subtitles = subtitles,
+                Subtitles = isYouTube
+                    ? new List<Subtitle>()
+                    : subtitles,
                 LooksHdr =
                     text.Contains("HDR") ||
                     text.Contains("DOLBY VISION") ||
@@ -372,8 +450,15 @@ namespace Xamlio.Views
                 return;
 
             var buttons = gamepad.GetCurrentReading().Buttons;
+            var backPressed = (buttons & GamepadButtons.B) != 0;
             var xPressed = (buttons & GamepadButtons.X) != 0;
             var yPressed = (buttons & GamepadButtons.Y) != 0;
+
+            if (backPressed && !_backButtonHeld &&
+                EpisodeNavigationSideMenu.IsPaneOpen)
+            {
+                TryCloseEpisodeNavigationMenu();
+            }
 
             if (yPressed && !_yButtonHeld && _backgrounds.Count > 1)
             {
@@ -388,6 +473,149 @@ namespace Xamlio.Views
 
             _xButtonHeld = xPressed;
             _yButtonHeld = yPressed;
+            _backButtonHeld = backPressed;
+        }
+
+        public bool ShowEpisodeNavigationMenu()
+        {
+            if (!string.Equals(
+                    _args?.Type,
+                    "series",
+                    StringComparison.OrdinalIgnoreCase) ||
+                _episodeNavigationVideos.Count == 0)
+            {
+                return false;
+            }
+
+            UpdateEpisodeNavigationMenu();
+            AppLog.WriteLine(
+                "[EpisodeNavigation] stream side menu opened, episodeCount=" +
+                _episodeNavigationVideos.Count);
+            EpisodeNavigationSideMenu.IsPaneOpen = true;
+            if (PreviousEpisodeButton.IsEnabled)
+                PreviousEpisodeButton.Focus(FocusState.Programmatic);
+            else
+                NextEpisodeButton.Focus(FocusState.Programmatic);
+            return true;
+        }
+
+        public bool TryCloseEpisodeNavigationMenu()
+        {
+            if (!EpisodeNavigationSideMenu.IsPaneOpen)
+                return false;
+
+            EpisodeNavigationSideMenu.IsPaneOpen = false;
+            AppLog.WriteLine("[EpisodeNavigation] stream side menu closed");
+            return true;
+        }
+
+        private void UpdateEpisodeNavigationMenu()
+        {
+            var currentIndex = GetCurrentEpisodeNavigationIndex();
+            if (currentIndex < 0)
+                currentIndex = 0;
+
+            PreviousEpisodeButton.IsEnabled = currentIndex > 0;
+            NextEpisodeButton.IsEnabled =
+                currentIndex + 1 < _episodeNavigationVideos.Count;
+            PreviousEpisodeButton.Content = currentIndex > 0
+                ? "Previous: " + GetEpisodeMenuTitle(currentIndex - 1)
+                : "Previous episode";
+            NextEpisodeButton.Content = currentIndex + 1 <
+                    _episodeNavigationVideos.Count
+                ? "Next: " + GetEpisodeMenuTitle(currentIndex + 1)
+                : "Next episode";
+        }
+
+        private int GetCurrentEpisodeNavigationIndex()
+        {
+            if (string.IsNullOrWhiteSpace(_args?.VideoId))
+                return -1;
+
+            return _episodeNavigationVideos.FindIndex(video =>
+                string.Equals(
+                    video?.Id,
+                    _args.VideoId,
+                    StringComparison.OrdinalIgnoreCase));
+        }
+
+        private string GetEpisodeMenuTitle(int index)
+        {
+            var video = _episodeNavigationVideos[index];
+            var episodeNumber = "S" + (video.Season ?? 0).ToString("00") +
+                "E" + (video.Episode ?? 0).ToString("00");
+            return string.IsNullOrWhiteSpace(video.DisplayTitle)
+                ? episodeNumber
+                : episodeNumber + " - " + video.DisplayTitle;
+        }
+
+        private void PreviousEpisode_Click(object sender, RoutedEventArgs e)
+        {
+            var currentIndex = GetCurrentEpisodeNavigationIndex();
+            if (currentIndex < 0)
+                currentIndex = 0;
+            NavigateToEpisode(currentIndex - 1);
+        }
+
+        private void NextEpisode_Click(object sender, RoutedEventArgs e)
+        {
+            var currentIndex = GetCurrentEpisodeNavigationIndex();
+            if (currentIndex < 0)
+                currentIndex = 0;
+            NavigateToEpisode(currentIndex + 1);
+        }
+
+        private void NavigateToEpisode(int index)
+        {
+            if (index < 0 || index >= _episodeNavigationVideos.Count)
+                return;
+
+            var video = _episodeNavigationVideos[index];
+            var showTitle = string.IsNullOrWhiteSpace(_args.ShowTitle)
+                ? _args.Title
+                : _args.ShowTitle;
+            var title = showTitle + " S" +
+                (video.Season ?? 0).ToString("00") + "E" +
+                (video.Episode ?? 0).ToString("00");
+            var overallEpisodeNumber = GetOverallEpisodeNumber(
+                _episodeNavigationVideos,
+                video);
+            var thumbnail = AppServices.GetCachedTmdbEpisodeThumbnail(
+                _args.MetaId,
+                overallEpisodeNumber);
+            if (string.IsNullOrWhiteSpace(thumbnail))
+                thumbnail = video.Thumbnail;
+
+            var watchStatus = _watchedVideoIds.Contains(video.Id)
+                ? "Watched"
+                : "Not watched";
+
+            AppLog.WriteLine(
+                "[EpisodeNavigation] opening episode, index=" + index +
+                ", videoId=" + (video.Id ?? ""));
+            Frame.Navigate(
+                typeof(StreamsPage),
+                new StreamsArgs
+                {
+                    Type = _args.Type,
+                    VideoId = video.Id,
+                    MetaId = _args.MetaId,
+                    Title = title,
+                    ShowTitle = showTitle,
+                    EpisodeTitle = video.DisplayTitle,
+                    EpisodeThumbnail = thumbnail,
+                    EpisodeDescription = video.Overview,
+                    Background = _args.Background,
+                    WatchStatus = watchStatus,
+                    PreferredAddonUrl = _args.PreferredAddonUrl
+                });
+
+            if (Frame.BackStack.Count > 0 &&
+                Frame.BackStack[Frame.BackStack.Count - 1].SourcePageType ==
+                    typeof(StreamsPage))
+            {
+                Frame.BackStack.RemoveAt(Frame.BackStack.Count - 1);
+            }
         }
 
         private int GetSavedBackgroundIndex(string mediaId)
@@ -535,6 +763,8 @@ namespace Xamlio.Views
             {
                 var meta = await AppServices.Addons.GetMetaAsync(
                     _args.Type, _args.MetaId);
+                _episodeNavigationVideos = WatchStateHelper.OrderEpisodes(
+                    meta?.Videos);
                 var video = (meta?.Videos ?? new List<Video>()).FirstOrDefault(item =>
                     string.Equals(item.Id, _args.VideoId, StringComparison.OrdinalIgnoreCase));
                 if (video == null)
@@ -865,6 +1095,9 @@ namespace Xamlio.Views
                 if (NotPlayableTorrent)
                     return "Not playable torrent";
 
+                if (StreamResolver.IsYouTube(Stream))
+                    return "View trailer";
+
                 if (StreamResolver.IsDirect(Stream))
                     return "Works great with player";
 
@@ -881,6 +1114,9 @@ namespace Xamlio.Views
             {
                 if (NotPlayableTorrent)
                     return new SolidColorBrush(Colors.Red);
+
+                if (StreamResolver.IsYouTube(Stream))
+                    return new SolidColorBrush(Colors.DeepSkyBlue);
 
                 if (StreamResolver.IsDirect(Stream))
                     return new SolidColorBrush(Colors.Green);

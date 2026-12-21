@@ -66,6 +66,12 @@ namespace Stremio.Core.Settings
             set { _store.Set("blurUnwatchedEpisodeImages", value ? "true" : "false"); }
         }
 
+        public bool SmartKeyboardEnabled
+        {
+            get { return _store.Get("smartKeyboardEnabled") != "false"; }
+            set { _store.Set("smartKeyboardEnabled", value ? "true" : "false"); }
+        }
+
         public bool ShowMemoryUsage
         {
             get { return _store.Get("showMemoryUsage") == "true"; }

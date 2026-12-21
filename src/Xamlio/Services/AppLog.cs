@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,12 +32,20 @@ namespace Xamlio.Services
 
         public static void WriteLine(string message)
         {
-            if (!IsEnabled || string.IsNullOrWhiteSpace(message))
+            if (string.IsNullOrWhiteSpace(message))
                 return;
 
             var line = DateTime.UtcNow.ToString("O") + " " + message;
             if (line.Length > 8000)
                 line = line.Substring(0, 8000) + " ...[truncated]";
+
+            // Keep diagnostics visible in Visual Studio's Output window even
+            // when file logging is disabled. File logging remains controlled
+            // by the existing setting below.
+            Debug.WriteLine(line);
+
+            if (!IsEnabled)
+                return;
 
             _ = AppendAsync(line);
         }

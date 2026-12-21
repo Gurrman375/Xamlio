@@ -16,12 +16,89 @@
                 <Border CornerRadius="8" Background="#2A2840" Height="390">
                     <Image x:Name="Poster" Stretch="UniformToFill" />
                 </Border>
-                <Button x:Name="PlayButton" Content="Watch" HorizontalAlignment="Stretch" Margin="0,16,0,0"
-                        Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="PlayButton_Click" />
+                <StackPanel
+                    x:Name="RatingButtonsPanel"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    Margin="0,8,0,0"
+                    Visibility="Collapsed">
+                    <Button
+                        x:Name="LikeButton"
+                        Click="LikeButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Image
+                                x:Name="LikeIcon"
+                                Width="18"
+                                Height="18"
+                                Stretch="Uniform"
+                                Source="ms-appx:///Assets/like_unfilled.png" />
+                            <TextBlock
+                                x:Name="LikeButtonText"
+                                VerticalAlignment="Center"
+                                Text="Like" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="LoveButton"
+                        Click="LoveButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Image
+                                x:Name="LoveIcon"
+                                Width="18"
+                                Height="18"
+                                Stretch="Uniform"
+                                Source="ms-appx:///Assets/heart_unfilled.png" />
+                            <TextBlock
+                                x:Name="LoveButtonText"
+                                VerticalAlignment="Center"
+                                Text="Love" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <TextBlock
+                    x:Name="RatingStatus"
+                    Foreground="{StaticResource MutedTextBrush}"
+                    TextWrapping="Wrap"
+                    Margin="0,4,0,0"
+                    Visibility="Collapsed" />
+                <Button
+                    x:Name="LibraryButton"
+                    HorizontalAlignment="Stretch"
+                    Margin="0,8,0,0"
+                    Visibility="Collapsed"
+                    Click="LibraryButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Image
+                            x:Name="LibraryIcon"
+                            Width="18"
+                            Height="18"
+                            Stretch="Uniform"
+                            Source="ms-appx:///Assets/library_unfilled.png" />
+                        <TextBlock
+                            x:Name="LibraryButtonText"
+                            VerticalAlignment="Center"
+                            Text="Add to library" />
+                    </StackPanel>
+                </Button>
+                <TextBlock
+                    x:Name="LibraryStatus"
+                    Foreground="{StaticResource MutedTextBrush}"
+                    TextWrapping="Wrap"
+                    Margin="0,4,0,0"
+                    Visibility="Collapsed" />
                 <Button x:Name="ReminderButton" Content="Remind me" HorizontalAlignment="Stretch" Margin="0,8,0,0"
                         Visibility="Collapsed" Click="ReminderButton_Click" />
                 <TextBlock x:Name="ReminderStatus" Foreground="{StaticResource MutedTextBrush}"
                            TextWrapping="Wrap" Margin="0,8,0,0" />
+                <Button x:Name="PlayButton" Content="Watch" HorizontalAlignment="Stretch" Margin="0,16,0,0"
+                        Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="PlayButton_Click" />
+                <Button x:Name="ImdbTrailerButton" Content="View trailer" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                        Visibility="Collapsed" Click="ImdbTrailerButton_Click" />
+                <TextBlock x:Name="TrailerStatus"
+                           Foreground="#FFFF6B6B"
+                           TextWrapping="Wrap"
+                           Margin="0,8,0,0"
+                           Visibility="Collapsed" />
             </StackPanel>
 
             <Grid Grid.Column="1">
@@ -32,7 +109,23 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <TextBlock x:Name="Title" FontSize="40" FontWeight="Bold" TextWrapping="Wrap" />
+                <Grid x:Name="TitleHost">
+                    <TextBlock
+                        x:Name="Title"
+                        FontSize="40"
+                        FontWeight="Bold"
+                        TextWrapping="Wrap" />
+                    <Image
+                        x:Name="TitleLogo"
+                        MaxWidth="700"
+                        MaxHeight="120"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Stretch="Uniform"
+                        Visibility="Collapsed"
+                        ImageOpened="TitleLogo_ImageOpened"
+                        ImageFailed="TitleLogo_ImageFailed" />
+                </Grid>
                 <TextBlock x:Name="Info" Grid.Row="1" Foreground="{StaticResource MutedTextBrush}" Margin="0,8,0,0" />
                 <TextBlock x:Name="Description" Grid.Row="2" TextWrapping="Wrap" MaxLines="5" Margin="0,12,0,0" />
 

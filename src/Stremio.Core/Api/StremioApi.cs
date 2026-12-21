@@ -114,6 +114,95 @@ namespace Stremio.Core.Api
                 ?? new List<LibraryItem>();
         }
 
+        public async Task UpdateLibraryMembershipAsync(
+            string authKey,
+            string mediaId,
+            string mediaType,
+            string name,
+            string poster,
+            bool removed,
+            CancellationToken ct = default(CancellationToken))
+        {
+            if (string.IsNullOrWhiteSpace(authKey) ||
+                string.IsNullOrWhiteSpace(mediaId))
+            {
+                return;
+            }
+
+            var result = await CallAsync(
+                "datastoreGet",
+                new JObject
+                {
+                    ["authKey"] = authKey,
+                    ["collection"] = "libraryItem",
+                    ["ids"] = new JArray(mediaId),
+                    ["all"] = false,
+                },
+                ct).ConfigureAwait(false);
+
+            var item = (result as JArray)?
+                .OfType<JObject>()
+                .FirstOrDefault(value => string.Equals(
+                    (string)value["_id"],
+                    mediaId,
+                    StringComparison.OrdinalIgnoreCase));
+
+            if (item == null)
+            {
+                if (removed)
+                    return;
+
+                var now = DateTime.UtcNow.ToString("O");
+                item = new JObject
+                {
+                    ["_id"] = mediaId,
+                    ["name"] = name ?? mediaId,
+                    ["type"] = mediaType ?? "other",
+                    ["poster"] = poster == null
+                        ? JValue.CreateNull()
+                        : (JToken)poster,
+                    ["posterShape"] = "poster",
+                    ["removed"] = false,
+                    ["temp"] = false,
+                    ["_ctime"] = now,
+                    ["_mtime"] = now,
+                    ["state"] = new JObject
+                    {
+                        ["lastWatched"] = JValue.CreateNull(),
+                        ["timeWatched"] = 0,
+                        ["timeOffset"] = 0,
+                        ["overallTimeWatched"] = 0,
+                        ["timesWatched"] = 0,
+                        ["flaggedWatched"] = 0,
+                        ["duration"] = 0,
+                        ["video_id"] = JValue.CreateNull(),
+                        ["watched"] = JValue.CreateNull(),
+                        ["noNotif"] = false,
+                    },
+                    ["behaviorHints"] = new JObject
+                    {
+                        ["defaultVideoId"] = JValue.CreateNull(),
+                        ["featuredVideoId"] = JValue.CreateNull(),
+                        ["hasScheduledVideos"] = false,
+                    },
+                };
+            }
+
+            item["removed"] = removed;
+            item["temp"] = false;
+            item["_mtime"] = DateTime.UtcNow.ToString("O");
+
+            await CallAsync(
+                "datastorePut",
+                new JObject
+                {
+                    ["authKey"] = authKey,
+                    ["collection"] = "libraryItem",
+                    ["changes"] = new JArray(item),
+                },
+                ct).ConfigureAwait(false);
+        }
+
         public async Task UpdateLibraryPlaybackAsync(
             string authKey,
             string libraryItemId,
@@ -262,6 +351,94 @@ namespace Stremio.Core.Api
             {
                 throw new StremioApiException(
                     "Stremio did not confirm the watched-state update.");
+            }
+        }
+
+        public async Task<string> GetRatingAsync(
+            string authKey,
+            string mediaId,
+            string mediaType,
+            CancellationToken ct = default(CancellationToken))
+        {
+            if (string.IsNullOrWhiteSpace(authKey) ||
+                string.IsNullOrWhiteSpace(mediaId) ||
+                string.IsNullOrWhiteSpace(mediaType))
+            {
+                return null;
+            }
+
+            var url =
+                "https://likes.stremio.com/api/get_status?authToken=" +
+                Uri.EscapeDataString(authKey) +
+                "&mediaId=" + Uri.EscapeDataString(mediaId) +
+                "&mediaType=" + Uri.EscapeDataString(mediaType);
+
+            using (var response = await _http.GetAsync(url, ct)
+                .ConfigureAwait(false))
+            {
+                var text = await response.Content.ReadAsStringAsync()
+                    .ConfigureAwait(false);
+                Log(
+                    "[StremioRating] GET status=" +
+                    (int)response.StatusCode + " " + response.StatusCode +
+                    ", bytes=" + text.Length);
+
+                if (!response.IsSuccessStatusCode)
+                    throw new StremioApiException(
+                        "Rating status request failed: " + response.StatusCode);
+
+                var json = JObject.Parse(text);
+                return (string)json["status"];
+            }
+        }
+
+        public async Task<string> SetRatingAsync(
+            string authKey,
+            string mediaId,
+            string mediaType,
+            string rating,
+            CancellationToken ct = default(CancellationToken))
+        {
+            if (string.IsNullOrWhiteSpace(authKey) ||
+                string.IsNullOrWhiteSpace(mediaId) ||
+                string.IsNullOrWhiteSpace(mediaType))
+            {
+                return null;
+            }
+
+            var body = new JObject
+            {
+                ["authToken"] = authKey,
+                ["mediaId"] = mediaId,
+                ["mediaType"] = mediaType,
+                ["status"] = string.IsNullOrWhiteSpace(rating)
+                    ? JValue.CreateNull()
+                    : (JToken)rating
+            };
+            var content = new StringContent(
+                body.ToString(Formatting.None),
+                Encoding.UTF8,
+                "application/json");
+
+            using (var response = await _http.PostAsync(
+                "https://likes.stremio.com/api/send",
+                content,
+                ct).ConfigureAwait(false))
+            {
+                var text = await response.Content.ReadAsStringAsync()
+                    .ConfigureAwait(false);
+                Log(
+                    "[StremioRating] POST status=" +
+                    (int)response.StatusCode + " " + response.StatusCode +
+                    ", bytes=" + text.Length);
+
+                if (!response.IsSuccessStatusCode)
+                    throw new StremioApiException(
+                        "Rating update failed: " + response.StatusCode);
+
+                var json = JObject.Parse(text);
+                return (string)json["rating"]?["status"] ??
+                    (string)json["status"];
             }
         }
 
