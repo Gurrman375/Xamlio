@@ -243,6 +243,9 @@
     <PackageReference Include="LibVLCSharp.Uwp">
       <Version>3.10.2</Version>
     </PackageReference>
+    <PackageReference Include="System.Text.Json">
+      <Version>9.0.2</Version>
+    </PackageReference>
     <PackageReference Include="VideoLAN.LibVLC.UWP">
       <Version>3.3.2</Version>
     </PackageReference>
@@ -253,7 +256,7 @@
       <Version>13.0.4</Version>
     </PackageReference>
     <PackageReference Include="YoutubeExplode">
-      <Version>6.6.4</Version>
+      <Version>6.6.0</Version>
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
