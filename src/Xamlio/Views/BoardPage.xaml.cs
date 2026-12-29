@@ -324,8 +324,8 @@ namespace Xamlio.Views
                     ShowVisibleCatalogs(false);
                 }
 
-                Loading.IsActive = false;
-                Loading.Visibility = Visibility.Collapsed;
+                LoadingIndicator.IsActive = false;
+                LoadingIndicator.Visibility = Visibility.Collapsed;
             }
             catch (Exception ex)
             {
@@ -334,8 +334,8 @@ namespace Xamlio.Views
             }
             finally
             {
-                Loading.IsActive = false;
-                Loading.Visibility = Visibility.Collapsed;
+                LoadingIndicator.IsActive = false;
+                LoadingIndicator.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -424,9 +424,46 @@ namespace Xamlio.Views
             _verticalInputHeld = false;
             _horizontalInputHeld = false;
 
-            Dispatcher.RunAsync(
-                CoreDispatcherPriority.Low,
-                RestoreCurrentSelection);
+            _ = RestoreCurrentSelectionOnDispatcherAsync(
+                CoreDispatcherPriority.Low);
+        }
+
+        private async Task RestoreCurrentSelectionOnDispatcherAsync(
+            CoreDispatcherPriority priority)
+        {
+            try
+            {
+                await Dispatcher.RunAsync(
+                    priority,
+                    RestoreCurrentSelection);
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[Board] Focus restoration failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
+        private async Task ReopenCategoryMenuOnDispatcherAsync()
+        {
+            try
+            {
+                await Dispatcher.RunAsync(
+                    CoreDispatcherPriority.Low,
+                    () =>
+                    {
+                        RebuildMenus();
+                        _categoryMenu.ShowAt(CategoryButton);
+                        FocusFirstMenuItem(_categoryMenu);
+                    });
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[Board] Category menu restore failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+            }
         }
 
         private void CategoryButton_Click(
@@ -474,14 +511,7 @@ namespace Xamlio.Views
             SaveDisabledCatalogs();
             ShowVisibleCatalogs(false);
 
-            Dispatcher.RunAsync(
-                CoreDispatcherPriority.Low,
-                () =>
-                {
-                    RebuildMenus();
-                    _categoryMenu.ShowAt(CategoryButton);
-                    FocusFirstMenuItem(_categoryMenu);
-                });
+            _ = ReopenCategoryMenuOnDispatcherAsync();
         }
 
         private static void FocusFirstMenuItem(
@@ -600,9 +630,8 @@ namespace Xamlio.Views
 
             if (restoreFocus)
             {
-                Dispatcher.RunAsync(
-                    CoreDispatcherPriority.Low,
-                    RestoreCurrentSelection);
+                _ = RestoreCurrentSelectionOnDispatcherAsync(
+                    CoreDispatcherPriority.Low);
             }
         }
 
@@ -939,9 +968,8 @@ namespace Xamlio.Views
             object sender,
             RoutedEventArgs e)
         {
-            Dispatcher.RunAsync(
-                CoreDispatcherPriority.Normal,
-                () => RestoreCurrentSelection());
+            _ = RestoreCurrentSelectionOnDispatcherAsync(
+                CoreDispatcherPriority.Normal);
         }
 
         private void MovePosterFocus(int amount)

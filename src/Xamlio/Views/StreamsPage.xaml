@@ -80,11 +80,23 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <TextBlock
-                x:Name="Header"
-                FontSize="32"
-                FontWeight="Bold"
-                TextTrimming="CharacterEllipsis" />
+            <Grid x:Name="HeaderHost">
+                <TextBlock
+                    x:Name="Header"
+                    FontSize="32"
+                    FontWeight="Bold"
+                    TextTrimming="CharacterEllipsis" />
+                <Image
+                    x:Name="TitleLogo"
+                    MaxWidth="600"
+                    MaxHeight="92"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Stretch="Uniform"
+                    Visibility="Collapsed"
+                    ImageOpened="TitleLogo_ImageOpened"
+                    ImageFailed="TitleLogo_ImageFailed" />
+            </Grid>
 
             <Grid
                 Grid.Row="1"
@@ -118,6 +130,23 @@
                 Grid.Row="2"
                 Grid.Column="1"
                 Margin="0,4,0,8">
+                <StackPanel
+                    x:Name="AddonLoadingPanel"
+                    Margin="0,0,0,8"
+                    Spacing="6"
+                    Visibility="Collapsed">
+                    <TextBlock
+                        x:Name="AddonLoadingText"
+                        Foreground="{StaticResource MutedTextBrush}"
+                        Text="Loading addons (0/0)" />
+                    <ProgressBar
+                        x:Name="AddonProgressBar"
+                        Height="8"
+                        Minimum="0"
+                        Maximum="1"
+                        Value="0" />
+                </StackPanel>
+
                 <TextBlock
                     x:Name="StreamWarning"
                     Text="Streaming torrents requires a server URL. Set that up in Settings."
@@ -142,7 +171,8 @@
                 Grid.Column="1"
                 Orientation="Horizontal"
                 Spacing="12"
-                Margin="0,0,0,8">
+                Margin="0,0,0,8"
+                Visibility="Collapsed">
                 <TextBlock
                     x:Name="EpisodeWatchStatus"
                     VerticalAlignment="Center"
@@ -216,7 +246,8 @@
                     <DataTemplate>
                         <Grid
                             Padding="0,10"
-                            ColumnSpacing="12">
+                            ColumnSpacing="12"
+                            IsHitTestVisible="{Binding IsEnabled}">
 
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="28" />
@@ -264,13 +295,6 @@
             </ListView>
         </Grid>
 
-        <ProgressRing
-            x:Name="Loading"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            IsActive="True"
-            Width="64"
-            Height="64" />
         </Grid>
     </SplitView>
 </Page>

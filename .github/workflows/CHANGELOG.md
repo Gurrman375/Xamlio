@@ -1,13 +1,18 @@
-## Xamlio 1.0.39 — unpublished changes
+## Xamlio 1.0.41 — unpublished changes
 
-### Playback, trailers, and player stability
+### YouTube trailers and playback
 
-- Added YouTube playback through YoutubeExplode with visitor rotation, muxed-stream selection, adaptive video/audio selection, and clearer resolution errors.
-- Added LibVLC input-slave playback for separate YouTube video and audio streams with network caching and YouTube referrer handling.
-- Added TMDB trailer lookup and trailer selection for movie and series pages.
-- Added a locked `View trailer` button when no TMDB API key is configured.
-- Added trailer buffering indicators, visible trailer failure messages, and trailer-specific diagnostics.
-- Trailers no longer save resume position, update watched state, synchronize playback, or trigger next-episode behavior.
+- Reworked movie and series trailers around YouTube TV in an in-app WebView.
+- Added automatic Watch as guest selection, optional YouTube sign-in, and saved profile selection for trailer playback.
+- Added page-load-aware error detection for YouTube's unavailable-video overlay, including country and region restrictions.
+- Added ordered TMDB trailer candidates with automatic fallback when a trailer is unavailable or navigation fails.
+- Added separate YouTube video and audio playback through LibVLC with network caching and YouTube referrer handling.
+- Removed the app-facing YoutubeExplode resolver path in favor of the Xbox-compatible trailer playback flow.
+- Added trailer buffering indicators, visible failure messages, candidate diagnostics, and trailer-specific teardown behavior.
+- Trailers do not save resume position, update watched state, synchronize playback, or trigger next-episode behavior.
+
+### Playback and player stability
+
 - Added safer player teardown, graphics recovery, WARP fallback, hardware-rendering defaults, subtitle recovery, and expanded playback diagnostics.
 - Added HEVC playback capability support and increased the subtitle recovery memory threshold to 2 GB.
 - Added optional memory-baseline reporting outside the player, including app and system memory-limit logging.
@@ -22,7 +27,7 @@
 - Reused cached or resolved episode artwork in stream selection and episode navigation.
 - Added TMDB episode-art fallback for missing addon thumbnails, including flattened overall-episode handling when TMDB season numbering differs from Stremio.
 
-### Detail pages and library features
+### Detail pages, library, and metadata
 
 - Added title-logo artwork from MetaHub with title-text fallback when a logo is unavailable.
 - Added Like and Love controls using the Stremio rating service, with filled and unfilled icon states.
@@ -40,23 +45,24 @@
 - Improved search-result scrolling beyond the initially visible titles.
 - Fixed search D-pad navigation and moved thumbstick result navigation to XAML focus handling to prevent duplicate movement.
 
-### Navigation and controller UI
+### Navigation, controller UI, and settings
 
 - Replaced the system NavigationView with a custom navigation bar to remove the unwanted transparent pane.
 - Added active-page indicators and preserved the main navigation order: Board, Library, Search, Calendar, Addons, and Settings.
 - Added View-button handling for the stream episode menu and suppressed the unused system navigation pane elsewhere.
 - Replaced Xbox button SVG references with packaged Xbox Series X PNG assets and enlarged/aligned the displayed controls.
 - Kept X/Y/Menu action labels centered with their controller icons.
-
-### MOTD, addons, and settings
-
-- Added startup MOTD loading with remote GitHub JSON, cached/embedded fallback content, optional images, DEV-tag testing, and persistent dismissal.
-- Added addon management for adding, filtering, configuring, removing, and replacing addons by domain.
-- Kept repository defaults read-only and added an opt-in setting for modifying installed account addons.
 - Grouped Settings into account, playback, metadata, subtitle/audio, display, diagnostics, notifications, addons, and attribution sections.
 - Improved Settings controller navigation and fixed duplicate D-pad movement.
 - Added TMDB API-key guidance and a shortcut to obtain a key.
 
+### MOTD, addons, and release reminders
+
+- Added startup MOTD loading with remote GitHub JSON, cached/embedded fallback content, optional images, DEV-tag testing, and persistent dismissal.
+- Added addon management for adding, filtering, configuring, removing, and replacing addons by domain.
+- Kept repository defaults read-only and added an opt-in setting for modifying installed account addons.
+- Added independent calendar and release-reminder enablement with clearer disabled-state messaging.
+
 ### Packaging
 
-- Updated the package version to `1.0.39.0`.
+- Updated the package version to `1.0.41.0`.

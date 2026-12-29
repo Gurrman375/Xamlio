@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Xamlio.Services;
 using Windows.System;
 using Windows.UI.Core;
@@ -47,6 +48,7 @@ namespace Xamlio.Views
             RequiresPointer =
                 Windows.UI.Xaml.Controls.RequiresPointer.Never;
             App.SetPointerInputEnabled(false);
+            ApplyCalendarAvailability();
         }
 
         private void OnLoaded(
@@ -54,6 +56,7 @@ namespace Xamlio.Views
             RoutedEventArgs e)
         {
             ApplyDisplayMargins();
+            ApplyCalendarAvailability();
             App.SetPointerInputEnabled(false);
             _memoryBaselineTimer.Start();
             UpdateMemoryBaseline("shell-loaded");
@@ -74,9 +77,41 @@ namespace Xamlio.Views
                 var id = _pendingToastId;
                 _pendingToastType = null;
                 _pendingToastId = null;
-                Dispatcher.RunAsync(
+                _ = NavigatePendingToastAsync(type, id);
+            }
+        }
+
+        public void ApplyCalendarAvailability()
+        {
+            var calendarEnabled = AppServices.Settings.CalendarEnabled;
+            if (CalendarNavigationButton != null)
+            {
+                CalendarNavigationButton.Visibility = calendarEnabled
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+
+            if (!calendarEnabled &&
+                ContentFrame.CurrentSourcePageType == typeof(CalendarPage))
+            {
+                SetActiveNavigationButton("board");
+                NavigateToPage("board");
+            }
+        }
+
+        private async Task NavigatePendingToastAsync(string type, string id)
+        {
+            try
+            {
+                await Dispatcher.RunAsync(
                     CoreDispatcherPriority.Normal,
                     () => NavigateToMetaNow(type, id));
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[Shell] Pending toast navigation failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
             }
         }
 
@@ -139,6 +174,14 @@ namespace Xamlio.Views
 
         private bool HandleControllerKey(VirtualKey key)
         {
+            var trailer = ContentFrame.Content as TrailerPage;
+            if (trailer != null)
+                return trailer.HandleControllerKey(key);
+
+            var youtubeLogin = ContentFrame.Content as YouTubeLoginPage;
+            if (youtubeLogin != null)
+                return youtubeLogin.HandleControllerKey(key);
+
             // Menu/Start is handled exclusively by the Windows.Gaming.Input polling
             // in the active page. Prevent shell controls from interpreting it as
             // a menu/overflow command and opening a blank popup.
@@ -180,9 +223,85 @@ namespace Xamlio.Views
             var visibility = visible
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+            StreamWatchStatusAction.Visibility = Visibility.Collapsed;
+            MarkWatchedActionText.Text = "Mark watched";
             MarkWatchedAction.Visibility = visibility;
             MarkBelowAction.Visibility = visibility;
             BackgroundAction.Visibility = visibility;
+        }
+
+        public void SetTrailerMode(bool active)
+        {
+            TopNavigationBar.Visibility = active
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+            ShellTopRow.Height = active
+                ? new GridLength(0)
+                : new GridLength(40);
+
+            if (active)
+            {
+                MemoryBaselinePanel.Visibility = Visibility.Collapsed;
+                App.SetPointerInputEnabled(false);
+            }
+            else
+            {
+                UpdateMemoryBaseline("trailer-closed");
+                App.SetPointerInputEnabled(false);
+            }
+        }
+
+        public bool CloseTrailer(TrailerPage trailer)
+        {
+            if (!ReferenceEquals(ContentFrame.Content, trailer))
+                return false;
+
+            if (ContentFrame.CanGoBack)
+            {
+                ContentFrame.GoBack();
+                return true;
+            }
+
+            return false;
+        }
+
+        public bool CloseYouTubeLogin(YouTubeLoginPage page)
+        {
+            if (!ReferenceEquals(ContentFrame.Content, page))
+                return false;
+
+            if (ContentFrame.CanGoBack)
+            {
+                ContentFrame.GoBack();
+                return true;
+            }
+
+            return false;
+        }
+
+        public void SetStreamWatchHint(
+            bool visible,
+            bool canToggle,
+            string status,
+            string actionText)
+        {
+            StreamWatchStatusAction.Text = status ?? "";
+            StreamWatchStatusAction.Visibility = visible &&
+                !string.IsNullOrWhiteSpace(status)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            MarkWatchedActionText.Text = string.IsNullOrWhiteSpace(actionText)
+                ? "Mark as watched"
+                : actionText;
+            MarkWatchedAction.Visibility = visible && canToggle
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            // These are DetailPage-only hints and should not leak into the
+            // stream-selection page.
+            MarkBelowAction.Visibility = Visibility.Collapsed;
+            BackgroundAction.Visibility = Visibility.Collapsed;
         }
 
         private void SelectAdjacentTab(int direction)
@@ -216,6 +335,14 @@ namespace Xamlio.Views
 
         public bool TryGoBack()
         {
+            var trailer = ContentFrame.Content as TrailerPage;
+            if (trailer != null)
+                return trailer.HandleBackButton();
+
+            var youtubeLogin = ContentFrame.Content as YouTubeLoginPage;
+            if (youtubeLogin != null)
+                return youtubeLogin.HandleBackButton();
+
             var streams = ContentFrame.Content as StreamsPage;
             if (streams != null && streams.TryCloseEpisodeNavigationMenu())
                 return true;
@@ -326,6 +453,9 @@ namespace Xamlio.Views
         private void NavigateToPage(string tag)
         {
             if (string.IsNullOrWhiteSpace(tag))
+                tag = "board";
+
+            if (tag == "calendar" && !AppServices.Settings.CalendarEnabled)
                 tag = "board";
 
             Type page;

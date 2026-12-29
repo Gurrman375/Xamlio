@@ -229,6 +229,7 @@ namespace Xamlio.Views
             _transientMessageVisible = false;
             VolumeOverlay.Visibility = Visibility.Collapsed;
             VolumeOverlay.Opacity = 0;
+            PlayerControlHints.Visibility = Visibility.Collapsed;
             StatusOverlay.Visibility = Visibility.Collapsed;
             StatusOverlay.Opacity = 0;
             try { _displayRequest.RequestRelease(); } catch (Exception) { }
@@ -1742,6 +1743,7 @@ namespace Xamlio.Views
         {
             var wasHidden = Overlay.Visibility != Visibility.Visible;
             Overlay.Visibility = Visibility.Visible;
+            PlayerControlHints.Visibility = Visibility.Visible;
 
             if (focusPlayPause ||
                 wasHidden ||
@@ -1757,8 +1759,15 @@ namespace Xamlio.Views
         private void HideOverlay()
         {
             _overlayTimer.Stop();
-            if (PlaybackIsPlaying && !AudioMenu.IsOpen && !SubtitleMenu.IsOpen)
+            if (PlaybackIsPlaying &&
+                !AudioMenu.IsOpen &&
+                !SubtitleMenu.IsOpen &&
+                !ChapterMenu.IsOpen &&
+                !VolumeFlyout.IsOpen)
+            {
                 Overlay.Visibility = Visibility.Collapsed;
+                PlayerControlHints.Visibility = Visibility.Collapsed;
+            }
         }
 
         private void RefreshChapters()
@@ -1835,8 +1844,10 @@ namespace Xamlio.Views
 
         private void ChapterMenu_Opening(object sender, object e)
         {
+            KeepOverlayVisibleForPopup();
             AppLog.WriteLine("[ChapterDiagnostics] menu-opening");
             RefreshChapters();
+            _ = FocusFirstMenuItemAsync(ChapterMenu);
         }
 
         private void SelectAdjacentChapter(int direction)
@@ -2305,7 +2316,64 @@ namespace Xamlio.Views
 
         private void VolumeFlyout_Opening(object sender, object e)
         {
+            KeepOverlayVisibleForPopup();
             UpdateVolumeControls();
+            _ = FocusVolumeSliderAsync();
+        }
+
+        private void PopupFlyout_Closed(object sender, object e)
+        {
+            if (!_isDisposing)
+                ShowOverlay();
+        }
+
+        private void KeepOverlayVisibleForPopup()
+        {
+            _overlayTimer.Stop();
+            if (!_isDisposing)
+            {
+                Overlay.Visibility = Visibility.Visible;
+                PlayerControlHints.Visibility = Visibility.Visible;
+            }
+        }
+
+        private async Task FocusFirstMenuItemAsync(MenuFlyout menu)
+        {
+            try
+            {
+                await Dispatcher.RunAsync(
+                    CoreDispatcherPriority.Normal,
+                    () =>
+                    {
+                        foreach (var item in menu.Items.OfType<Control>())
+                        {
+                            if (item.IsEnabled && item.Focus(FocusState.Programmatic))
+                                break;
+                        }
+                    });
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[PlayerControls] popup focus failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
+        private async Task FocusVolumeSliderAsync()
+        {
+            try
+            {
+                await Dispatcher.RunAsync(
+                    CoreDispatcherPriority.Normal,
+                    () => VolumeSlider.Focus(FocusState.Programmatic));
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[AudioDiagnostics] volume slider focus failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+            }
         }
 
         private void VolumeSlider_ValueChanged(
@@ -2413,8 +2481,9 @@ namespace Xamlio.Views
             }
         }
 
-        private async void AudioMenu_Opening(object sender, object e)
+        private void AudioMenu_Opening(object sender, object e)
         {
+            KeepOverlayVisibleForPopup();
             var tracks = _player?.AudioTrackDescription;
             LogAudio("event=menu-open, currentTrack=" + (_player?.AudioTrack ?? -1) +
                 ", trackCount=" + (tracks?.Length ?? 0) +
@@ -2433,6 +2502,7 @@ namespace Xamlio.Views
                 tracks,
                 _player?.AudioTrack ?? -1,
                 SelectAudioTrack);
+            _ = FocusFirstMenuItemAsync(AudioMenu);
         }
 
         private void SelectAudioTrack(int id)
@@ -2473,8 +2543,9 @@ namespace Xamlio.Views
             }
         }
 
-        private async void SubtitleMenu_Opening(object sender, object e)
+        private void SubtitleMenu_Opening(object sender, object e)
         {
+            KeepOverlayVisibleForPopup();
             FillTrackMenu(
                 SubtitleMenu,
                 _player?.SpuDescription,
@@ -2485,6 +2556,7 @@ namespace Xamlio.Views
             var load = new MenuFlyoutItem { Text = "Load additional subtitles" };
             load.Click += async (s, args) => await LoadAdditionalSubtitlesAsync();
             SubtitleMenu.Items.Add(load);
+            _ = FocusFirstMenuItemAsync(SubtitleMenu);
         }
 
         private void SelectSubtitleTrack(int id)

@@ -199,6 +199,9 @@ namespace Xamlio.Views
                 SmartKeyboard,
                 TmdbApiKey,
                 GetTmdbApiKeyButton,
+                YouTubeLoginButton,
+                YouTubeLogoutButton,
+                YouTubeProfile,
                 BlurUnwatchedEpisodeImages,
                 SubtitleLang,
                 AudioLang,
@@ -212,6 +215,7 @@ namespace Xamlio.Views
                 ShowMemoryUsage,
                 ShowMemoryUsageOutsidePlayer,
                 SaveLogButton,
+                CalendarEnabled,
                 ReleaseReminders,
                 TestReleaseNotificationButton,
                 AllowAddonModification,
@@ -247,6 +251,17 @@ namespace Xamlio.Views
 
             TmdbApiKey.Password = settings.TmdbApiKey ?? "";
             UpdateTmdbStatus();
+            _initializing = true;
+            YouTubeProfile.ItemsSource = Enumerable.Range(1, 9)
+                .Select(index => "Profile " + index)
+                .ToList();
+            YouTubeProfile.SelectedIndex = settings.YouTubeProfileIndex - 1;
+            YouTubeProfile.IsEnabled = settings.YouTubeSignedIn;
+            YouTubeLogoutButton.IsEnabled = settings.YouTubeSignedIn;
+            YouTubeLoginStatus.Text = settings.YouTubeSignedIn
+                ? "YouTube sign-in confirmed. Choose the profile used for trailers."
+                : "Sign in here to reuse your YouTube account when playing trailers. " +
+                    "The profile selector will unlock after sign-in is confirmed.";
             BlurUnwatchedEpisodeImages.IsOn =
                 settings.BlurUnwatchedEpisodeImages;
             ShowMemoryUsage.IsOn =
@@ -288,6 +303,10 @@ namespace Xamlio.Views
 
             ReleaseReminders.IsOn =
                 settings.ReleaseRemindersEnabled;
+
+            CalendarEnabled.IsOn =
+                settings.CalendarEnabled;
+            ApplyCalendarState();
 
             AllowAddonModification.IsOn =
                 settings.AllowInstalledAddonModification;
@@ -463,12 +482,47 @@ namespace Xamlio.Views
             }
         }
 
+        private void YouTubeLogin_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (Frame == null)
+                return;
+
+            YouTubeLoginStatus.Text = "Checking YouTube sign-in...";
+            Frame.Navigate(typeof(YouTubeLoginPage));
+        }
+
+        private void YouTubeLogout_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (Frame == null)
+                return;
+
+            YouTubeLoginStatus.Text = "Signing out of YouTube...";
+            Frame.Navigate(
+                typeof(YouTubeLoginPage),
+                new YouTubeLoginArgs { SignOut = true });
+        }
+
+        private void YouTubeProfile_SelectionChanged(
+            object sender,
+            SelectionChangedEventArgs e)
+        {
+            if (_initializing || YouTubeProfile.SelectedIndex < 0)
+                return;
+
+            AppServices.Settings.YouTubeProfileIndex =
+                YouTubeProfile.SelectedIndex + 1;
+        }
+
         private void UpdateTmdbStatus()
         {
             TmdbStatus.Text = string.IsNullOrWhiteSpace(
                 AppServices.Settings.TmdbApiKey)
-                ? "TMDB is not configured; artwork uses addon data and movie trailers are unavailable."
-                : "TMDB API key saved. Backgrounds, episode artwork, and movie trailer lookup are enabled.";
+                ? "TMDB is not configured; artwork uses addon data and movie or series trailers are unavailable."
+                : "TMDB API key saved. Backgrounds, episode artwork, and movie or series trailer lookup are enabled.";
         }
 
         private void BlurUnwatchedEpisodeImages_Toggled(
@@ -546,6 +600,7 @@ namespace Xamlio.Views
                 AppServices.Settings.ShowMemoryUsage;
             ShowMemoryUsageOutsidePlayer.IsOn =
                 AppServices.Settings.ShowMemoryUsageOutsidePlayer;
+            ApplyCalendarState();
         }
 
         private async void SaveLog_Click(
@@ -675,6 +730,34 @@ namespace Xamlio.Views
             ReleaseReminderService.RefreshScheduledNotifications();
         }
 
+        private void CalendarEnabled_Toggled(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (_initializing)
+                return;
+
+            AppServices.Settings.CalendarEnabled =
+                CalendarEnabled.IsOn;
+            ApplyCalendarState();
+            ReleaseReminderService.RefreshScheduledNotifications();
+
+            var shell = App.RootFrame?.Content as ShellPage;
+            shell?.ApplyCalendarAvailability();
+
+            ReleaseReminderStatus.Text = CalendarEnabled.IsOn
+                ? "Calendar and release reminders enabled."
+                : "Calendar and release reminders disabled.";
+        }
+
+        private void ApplyCalendarState()
+        {
+            var enabled = CalendarEnabled.IsOn;
+            ReleaseReminders.IsEnabled = enabled;
+            TestReleaseNotificationButton.IsEnabled =
+                enabled && LoggingEnabled.IsOn;
+        }
+
         private void AllowAddonModification_Toggled(
             object sender,
             RoutedEventArgs e)
@@ -690,6 +773,13 @@ namespace Xamlio.Views
             object sender,
             RoutedEventArgs e)
         {
+            if (!AppServices.Settings.CalendarEnabled)
+            {
+                ReleaseReminderStatus.Text =
+                    "Calendar and release reminders are disabled in Settings.";
+                return;
+            }
+
             ReleaseReminderStatus.Text =
                 ReleaseReminderService.SendTestNotification();
         }

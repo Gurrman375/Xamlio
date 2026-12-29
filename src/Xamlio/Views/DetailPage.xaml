@@ -93,7 +93,7 @@
                 <Button x:Name="PlayButton" Content="Watch" HorizontalAlignment="Stretch" Margin="0,16,0,0"
                         Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="PlayButton_Click" />
                 <Button x:Name="ImdbTrailerButton" Content="View trailer" HorizontalAlignment="Stretch" Margin="0,8,0,0"
-                        Visibility="Collapsed" Click="ImdbTrailerButton_Click" />
+                        Visibility="Collapsed" IsEnabled="False" Click="ImdbTrailerButton_Click" />
                 <TextBlock x:Name="TrailerStatus"
                            Foreground="#FFFF6B6B"
                            TextWrapping="Wrap"
@@ -180,6 +180,6 @@
             </Grid>
         </Grid>
 
-        <ProgressRing x:Name="Loading" IsActive="True" Width="64" Height="64" />
+        <ProgressRing x:Name="LoadingIndicator" IsActive="True" Width="64" Height="64" />
     </Grid>
 </Page>

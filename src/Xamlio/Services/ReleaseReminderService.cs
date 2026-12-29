@@ -82,6 +82,9 @@ namespace Xamlio.Services
 
         public static List<ReleaseCalendarEntry> GetCalendarEntries()
         {
+            if (!AppServices.Settings.CalendarEnabled)
+                return new List<ReleaseCalendarEntry>();
+
             return LoadReminders()
                 .SelectMany(reminder => (reminder.Occurrences ??
                     new List<ReleaseReminderOccurrence>())
@@ -130,11 +133,14 @@ namespace Xamlio.Services
                 };
             }
 
-            if (!AppServices.Settings.ReleaseRemindersEnabled)
+            if (!AppServices.Settings.CalendarEnabled ||
+                !AppServices.Settings.ReleaseRemindersEnabled)
             {
                 return new ReleaseReminderResult
                 {
-                    Message = "Release notifications are disabled in Settings."
+                    Message = AppServices.Settings.CalendarEnabled
+                        ? "Release notifications are disabled in Settings."
+                        : "Calendar and release reminders are disabled in Settings."
                 };
             }
 
@@ -200,16 +206,6 @@ namespace Xamlio.Services
             {
                 LastSchedulingStatus = null;
                 var notifier = ToastNotificationManager.CreateToastNotifier();
-                if (notifier.Setting != NotificationSetting.Enabled)
-                {
-                    LastSchedulingStatus =
-                        "Windows notifications are unavailable (" +
-                        notifier.Setting + ").";
-                    AppLog.WriteLine(
-                        "[ReleaseReminder] " + LastSchedulingStatus);
-                    return 0;
-                }
-
                 var scheduled = notifier.GetScheduledToastNotifications().ToList();
                 foreach (var notification in scheduled)
                 {
@@ -221,7 +217,18 @@ namespace Xamlio.Services
                     }
                 }
 
-                if (!AppServices.Settings.ReleaseRemindersEnabled)
+                if (notifier.Setting != NotificationSetting.Enabled)
+                {
+                    LastSchedulingStatus =
+                        "Windows notifications are unavailable (" +
+                        notifier.Setting + ").";
+                    AppLog.WriteLine(
+                        "[ReleaseReminder] " + LastSchedulingStatus);
+                    return 0;
+                }
+
+                if (!AppServices.Settings.CalendarEnabled ||
+                    !AppServices.Settings.ReleaseRemindersEnabled)
                     return 0;
 
                 var now = DateTimeOffset.Now;
@@ -287,6 +294,9 @@ namespace Xamlio.Services
         {
             try
             {
+                if (!AppServices.Settings.CalendarEnabled)
+                    return "Calendar and release reminders are disabled in Settings.";
+
                 var notifier = ToastNotificationManager.CreateToastNotifier();
                 if (notifier.Setting != NotificationSetting.Enabled)
                 {

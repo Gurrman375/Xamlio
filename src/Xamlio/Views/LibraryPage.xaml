@@ -92,7 +92,7 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <ProgressRing x:Name="Loading" Width="64" Height="64"
+        <ProgressRing x:Name="LoadingIndicator" Width="64" Height="64"
                       HorizontalAlignment="Center" VerticalAlignment="Center"
                       IsActive="True" />
         <TextBlock x:Name="Message" MaxWidth="700"

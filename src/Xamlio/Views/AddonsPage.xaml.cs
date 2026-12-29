@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -139,7 +138,6 @@ namespace Xamlio.Views
         private static void LogLogo(string message)
         {
             var line = "[Addons][Logo] " + message;
-            Debug.WriteLine(line);
             AppLog.WriteLine(line);
         }
     }
@@ -175,8 +173,8 @@ namespace Xamlio.Views
         private async Task LoadAddonsAsync(bool forceReload)
         {
             var canModifyPulled = AppServices.Settings.AllowInstalledAddonModification;
-            Loading.IsActive = true;
-            Loading.Visibility = Visibility.Visible;
+            LoadingIndicator.IsActive = true;
+            LoadingIndicator.Visibility = Visibility.Visible;
             EmptyText.Visibility = Visibility.Collapsed;
             StatusText.Text = "Loading addons...";
             RefreshButton.IsEnabled = false;
@@ -226,8 +224,8 @@ namespace Xamlio.Views
             }
             finally
             {
-                Loading.IsActive = false;
-                Loading.Visibility = Visibility.Collapsed;
+                LoadingIndicator.IsActive = false;
+                LoadingIndicator.Visibility = Visibility.Collapsed;
                 RefreshButton.IsEnabled = true;
                 AddonUrl.IsEnabled = true;
                 SaveButton.IsEnabled = true;
@@ -464,7 +462,6 @@ namespace Xamlio.Views
                 (row?.Logo ?? "<null>") +
                 "; control=" + FormatSize(image?.ActualWidth, image?.ActualHeight) +
                 "; source=" + DescribeImageSource(image?.Source);
-            Debug.WriteLine(line);
             AppLog.WriteLine(line);
         }
 
@@ -479,7 +476,6 @@ namespace Xamlio.Views
                 (e.ErrorMessage ?? "<unknown>") +
                 "; control=" + FormatSize(image?.ActualWidth, image?.ActualHeight) +
                 "; source=" + DescribeImageSource(image?.Source);
-            Debug.WriteLine(line);
             AppLog.WriteLine(line);
         }
 

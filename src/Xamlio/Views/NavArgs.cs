@@ -15,6 +15,7 @@ namespace Xamlio.Views
         public string VideoId { get; set; }
         public string MetaId { get; set; }
         public string Title { get; set; }
+        public string TitleLogoUrl { get; set; }
         public string ShowTitle { get; set; }
         public string EpisodeTitle { get; set; }
         public string EpisodeThumbnail { get; set; }
@@ -44,5 +45,17 @@ namespace Xamlio.Views
         public string AddonName { get; set; }
         public string AddonUrl { get; set; }
         public string StreamTitle { get; set; }
+    }
+
+    public class TrailerArgs
+    {
+        public string VideoId { get; set; }
+        public IList<string> VideoIds { get; set; }
+        public string Title { get; set; }
+    }
+
+    public class YouTubeLoginArgs
+    {
+        public bool SignOut { get; set; }
     }
 }

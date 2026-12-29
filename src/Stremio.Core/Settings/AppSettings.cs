@@ -60,6 +60,29 @@ namespace Stremio.Core.Settings
             set { _store.Set("tmdbApiKey", string.IsNullOrWhiteSpace(value) ? null : value.Trim()); }
         }
 
+        public bool YouTubeSignedIn
+        {
+            get { return _store.Get("youtubeSignedIn") == "true"; }
+            set { _store.Set("youtubeSignedIn", value ? "true" : "false"); }
+        }
+
+        public int YouTubeProfileIndex
+        {
+            get
+            {
+                int value;
+                return int.TryParse(_store.Get("youtubeProfileIndex"), out value) &&
+                    value >= 1 && value <= 9
+                    ? value
+                    : 1;
+            }
+            set
+            {
+                var normalized = value < 1 ? 1 : value > 9 ? 9 : value;
+                _store.Set("youtubeProfileIndex", normalized.ToString());
+            }
+        }
+
         public bool BlurUnwatchedEpisodeImages
         {
             get { return _store.Get("blurUnwatchedEpisodeImages") == "true"; }
@@ -94,6 +117,12 @@ namespace Stremio.Core.Settings
         {
             get { return _store.Get("releaseRemindersEnabled") != "false"; }
             set { _store.Set("releaseRemindersEnabled", value ? "true" : "false"); }
+        }
+
+        public bool CalendarEnabled
+        {
+            get { return _store.Get("calendarEnabled") != "false"; }
+            set { _store.Set("calendarEnabled", value ? "true" : "false"); }
         }
 
         public string ReleaseRemindersJson

@@ -167,11 +167,19 @@ namespace Xamlio.Services
         public static async Task<string> GetTmdbTrailerYoutubeIdAsync(
             string imdbId)
         {
+            var videoIds = await GetTmdbTrailerYoutubeIdsAsync(imdbId);
+            return videoIds.FirstOrDefault();
+        }
+
+        public static async Task<IList<string>> GetTmdbTrailerYoutubeIdsAsync(
+            string imdbId)
+        {
+            var empty = new List<string>();
             var apiKey = Settings.TmdbApiKey;
             if (string.IsNullOrWhiteSpace(apiKey) ||
                 string.IsNullOrWhiteSpace(imdbId))
             {
-                return null;
+                return empty;
             }
 
             try
@@ -193,7 +201,7 @@ namespace Xamlio.Services
                 {
                     AppLog.WriteLine(
                         "[TMDBTrailer] no TMDB title found, imdbId=" + imdbId);
-                    return null;
+                    return empty;
                 }
 
                 var videosUrl = "https://api.themoviedb.org/3/" +
@@ -203,7 +211,7 @@ namespace Xamlio.Services
                     await Http.GetStringAsync(videosUrl));
                 var videos = videosJson["results"] as JArray;
                 if (videos == null)
-                    return null;
+                    return empty;
 
                 var youtubeVideos = videos
                     .Where(item =>
@@ -215,7 +223,7 @@ namespace Xamlio.Services
                             item["key"]?.Value<string>()))
                     .ToList();
 
-                var trailer = youtubeVideos
+                var trailers = youtubeVideos
                     .Where(item => string.Equals(
                         item["type"]?.Value<string>(),
                         "Trailer",
@@ -224,8 +232,8 @@ namespace Xamlio.Services
                         item["official"]?.Value<bool>() ?? false)
                     .ThenByDescending(item => IsOfficialTrailerName(item))
                     .ThenByDescending(item => VideoNameMatchesTitle(item, title))
-                    .FirstOrDefault();
-                trailer = trailer ?? youtubeVideos
+                    .ToList();
+                var teasers = youtubeVideos
                     .Where(item => string.Equals(
                         item["type"]?.Value<string>(),
                         "Teaser",
@@ -234,10 +242,28 @@ namespace Xamlio.Services
                         item["official"]?.Value<bool>() ?? false)
                     .ThenByDescending(item => IsOfficialTrailerName(item))
                     .ThenByDescending(item => VideoNameMatchesTitle(item, title))
-                    .FirstOrDefault();
-                trailer = trailer ?? youtubeVideos.FirstOrDefault();
+                    .ToList();
+                var otherVideos = youtubeVideos
+                    .Where(item => !string.Equals(
+                            item["type"]?.Value<string>(),
+                            "Trailer",
+                            StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(
+                            item["type"]?.Value<string>(),
+                            "Teaser",
+                            StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var orderedVideos = trailers
+                    .Concat(teasers)
+                    .Concat(otherVideos)
+                    .ToList();
+                var youtubeIds = orderedVideos
+                    .Select(item => item["key"]?.Value<string>())
+                    .Where(key => !string.IsNullOrWhiteSpace(key))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var trailer = orderedVideos.FirstOrDefault();
 
-                var youtubeId = trailer?["key"]?.Value<string>();
                 AppLog.WriteLine(
                     "[TMDBTrailer] lookup completed, imdbId=" + imdbId +
                     ", tmdbId=" + tmdbId.Value +
@@ -248,15 +274,15 @@ namespace Xamlio.Services
                     (trailer?["type"]?.Value<string>() ?? "") +
                     ", official=" +
                     (trailer?["official"]?.Value<bool>() ?? false) +
-                    ", found=" + !string.IsNullOrWhiteSpace(youtubeId));
-                return youtubeId;
+                    ", candidates=" + youtubeIds.Count);
+                return youtubeIds;
             }
             catch (Exception ex)
             {
                 AppLog.WriteLine(
                     "[TMDBTrailer] lookup failed, imdbId=" + imdbId +
                     ", exception=" + ex.GetType().Name + ": " + ex.Message);
-                return null;
+                return empty;
             }
         }
 

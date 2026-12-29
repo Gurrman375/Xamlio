@@ -151,8 +151,8 @@ namespace Xamlio.Views
             if (!AppServices.Settings.IsLoggedIn)
             {
                 ShowMessage("Log in under Settings to see your Stremio library.");
-                Loading.IsActive = false;
-                Loading.Visibility = Visibility.Collapsed;
+                LoadingIndicator.IsActive = false;
+                LoadingIndicator.Visibility = Visibility.Collapsed;
                 return;
             }
 
@@ -183,8 +183,8 @@ namespace Xamlio.Views
             }
             finally
             {
-                Loading.IsActive = false;
-                Loading.Visibility = Visibility.Collapsed;
+                LoadingIndicator.IsActive = false;
+                LoadingIndicator.Visibility = Visibility.Collapsed;
                 RestoreCurrentSelection();
             }
         }
@@ -303,14 +303,28 @@ namespace Xamlio.Views
 
         private void LibraryPage_Loaded(object sender, RoutedEventArgs e)
         {
-            Dispatcher.RunAsync(CoreDispatcherPriority.Low, RestoreCurrentSelection);
+            _ = RestoreCurrentSelectionOnDispatcherAsync();
         }
 
         private void LibraryList_Loaded(object sender, RoutedEventArgs e)
         {
-            Dispatcher.RunAsync(
-                CoreDispatcherPriority.Low,
-                RestoreCurrentSelection);
+            _ = RestoreCurrentSelectionOnDispatcherAsync();
+        }
+
+        private async Task RestoreCurrentSelectionOnDispatcherAsync()
+        {
+            try
+            {
+                await Dispatcher.RunAsync(
+                    CoreDispatcherPriority.Low,
+                    RestoreCurrentSelection);
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[Library] Focus restoration failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+            }
         }
 
         private void LibraryPage_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -444,7 +458,7 @@ namespace Xamlio.Views
 
         private void ShowMessage(string text)
         {
-            Loading.IsActive = false;
+            LoadingIndicator.IsActive = false;
             Message.Text = text;
             Message.Visibility = Visibility.Visible;
         }

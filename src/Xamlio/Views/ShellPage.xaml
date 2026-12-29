@@ -16,9 +16,10 @@
             <Setter Property="MinHeight" Value="40" />
             <Setter Property="Height" Value="40" />
             <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="IsTabStop" Value="True" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="IsHitTestVisible" Value="False" />
             <Setter Property="FocusVisualPrimaryBrush" Value="White" />
             <Setter Property="FocusVisualSecondaryBrush" Value="White" />
         </Style>
@@ -29,27 +30,37 @@
         Margin="{StaticResource TvSafeMargin}"
         XYFocusKeyboardNavigation="Enabled">
         <Grid.RowDefinitions>
-            <RowDefinition Height="40" />
+            <RowDefinition x:Name="ShellTopRow" Height="40" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <Border
+            x:Name="TopNavigationBar"
             Grid.Row="0"
             Background="#1B1929"
             Padding="4,0">
-            <ScrollViewer
-                Height="40"
-                VerticalAlignment="Center"
-                HorizontalScrollBarVisibility="Hidden"
-                HorizontalScrollMode="Enabled"
-                VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled">
-                <StackPanel
-                    x:Name="NavigationBar"
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <ScrollViewer
+                    Grid.Column="0"
                     Height="40"
                     VerticalAlignment="Center"
-                    Orientation="Horizontal"
-                    Spacing="4">
+                    HorizontalScrollBarVisibility="Hidden"
+                    HorizontalScrollMode="Enabled"
+                    HorizontalContentAlignment="Left"
+                    VerticalScrollBarVisibility="Disabled"
+                    VerticalScrollMode="Disabled">
+                    <StackPanel
+                        x:Name="NavigationBar"
+                        Height="40"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="4">
                 <Button Tag="board" Click="NavigationButton_Click" Style="{StaticResource TopNavigationButtonStyle}">
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="2" /></Grid.RowDefinitions>
@@ -80,7 +91,11 @@
                         <Border Grid.Row="1" Background="{StaticResource AccentPurpleBrush}" Visibility="Collapsed" />
                     </Grid>
                 </Button>
-                <Button Tag="calendar" Click="NavigationButton_Click" Style="{StaticResource TopNavigationButtonStyle}">
+                <Button
+                    x:Name="CalendarNavigationButton"
+                    Tag="calendar"
+                    Click="NavigationButton_Click"
+                    Style="{StaticResource TopNavigationButtonStyle}">
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="2" /></Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -110,54 +125,72 @@
                         <Border Grid.Row="1" Background="{StaticResource AccentPurpleBrush}" Visibility="Collapsed" />
                     </Grid>
                 </Button>
-
-                <Button
-                    x:Name="MarkWatchedAction"
-                    Tag="action-mark-watched"
-                    Visibility="Collapsed"
-                    Click="NavigationButton_Click"
-                    Style="{StaticResource TopNavigationButtonStyle}"
-                    ToolTipService.ToolTip="X: Mark focused episode watched or unwatched">
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Image Source="ms-appx:///Assets/XboxSeriesX_X.png"
-                               Width="30"
-                               Height="30"
-                               Stretch="Uniform" />
-                        <TextBlock Text="Mark watched" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button
-                    x:Name="MarkBelowAction"
-                    Tag="action-mark-below"
-                    Visibility="Collapsed"
-                    Click="NavigationButton_Click"
-                    Style="{StaticResource TopNavigationButtonStyle}"
-                    ToolTipService.ToolTip="Y: Mark focused and later episodes watched or unwatched">
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Image Source="ms-appx:///Assets/XboxSeriesX_Y.png"
-                               Width="30"
-                               Height="30"
-                               Stretch="Uniform" />
-                        <TextBlock Text="Watched below" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button
-                    x:Name="BackgroundAction"
-                    Tag="action-background"
-                    Visibility="Collapsed"
-                    Click="NavigationButton_Click"
-                    Style="{StaticResource TopNavigationButtonStyle}"
-                    ToolTipService.ToolTip="Menu: Change background image">
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Image Source="ms-appx:///Assets/XboxSeriesX_Menu.png"
-                               Width="30"
-                               Height="30"
-                               Stretch="Uniform" />
-                        <TextBlock Text="Background" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
                     </StackPanel>
                 </ScrollViewer>
+
+                <StackPanel
+                    x:Name="ActionHints"
+                    Grid.Column="1"
+                    Height="40"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="4"
+                    IsHitTestVisible="False">
+                    <TextBlock
+                        x:Name="StreamWatchStatusAction"
+                        Margin="8,0,4,0"
+                        VerticalAlignment="Center"
+                        Foreground="{StaticResource AccentPurpleBrush}"
+                        FontWeight="SemiBold"
+                        Visibility="Collapsed" />
+                    <Button
+                        x:Name="MarkWatchedAction"
+                        Tag="action-mark-watched"
+                        Visibility="Collapsed"
+                        Style="{StaticResource TopNavigationButtonStyle}"
+                        ToolTipService.ToolTip="X: Mark focused episode watched or unwatched">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Image Source="ms-appx:///Assets/XboxSeriesX_X.png"
+                                   Width="30"
+                                   Height="30"
+                                   Stretch="Uniform" />
+                            <TextBlock
+                                x:Name="MarkWatchedActionText"
+                                Text="Mark watched"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="MarkBelowAction"
+                        Tag="action-mark-below"
+                        Visibility="Collapsed"
+                        Style="{StaticResource TopNavigationButtonStyle}"
+                        ToolTipService.ToolTip="Y: Mark focused and later episodes watched or unwatched">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Image Source="ms-appx:///Assets/XboxSeriesX_Y.png"
+                                   Width="30"
+                                   Height="30"
+                                   Stretch="Uniform" />
+                            <TextBlock Text="Watched below" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="BackgroundAction"
+                        Tag="action-background"
+                        Visibility="Collapsed"
+                        Style="{StaticResource TopNavigationButtonStyle}"
+                        ToolTipService.ToolTip="Menu: Change background image">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Image Source="ms-appx:///Assets/XboxSeriesX_Menu.png"
+                                   Width="30"
+                                   Height="30"
+                                   Stretch="Uniform" />
+                            <TextBlock Text="Background" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <Frame

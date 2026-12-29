@@ -146,6 +146,7 @@ namespace Xamlio.Views
         private LibraryItem _libraryItem;
         private string _detailBackground;
         private List<string> _backgrounds = new List<string>();
+        private IList<string> _trailerVideoIds = new List<string>();
         private int _backgroundIndex;
         private readonly HashSet<string> _watchedVideoIds =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -186,8 +187,8 @@ namespace Xamlio.Views
                 _meta = null;
             }
 
-            Loading.IsActive = false;
-            Loading.Visibility = Visibility.Collapsed;
+            LoadingIndicator.IsActive = false;
+            LoadingIndicator.Visibility = Visibility.Collapsed;
 
             if (_meta == null)
             {
@@ -209,9 +210,13 @@ namespace Xamlio.Views
             ConfigureRatingButtons();
             _ = LoadRatingAsync();
             ImdbTrailerButton.Visibility = Visibility.Collapsed;
+            ImdbTrailerButton.Tag = null;
+            _trailerVideoIds = new List<string>();
             TrailerStatus.Text = "";
             TrailerStatus.Visibility = Visibility.Collapsed;
-            ReminderButton.Visibility = Visibility.Visible;
+            ReminderButton.Visibility = AppServices.Settings.CalendarEnabled
+                ? Visibility.Visible
+                : Visibility.Collapsed;
             ReminderStatus.Text = "";
             UpdateReminderButton();
             _backgrounds = await AppServices.GetTmdbBackgroundsAsync(
@@ -226,19 +231,18 @@ namespace Xamlio.Views
             ConfigureLibraryButton();
 
             var videos = _meta.Videos ?? new List<Video>();
+            ImdbTrailerButton.Visibility =
+                string.IsNullOrWhiteSpace(_meta.Id)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+            ImdbTrailerButton.IsEnabled = false;
+            ImdbTrailerButton.Content = "View trailer";
+            _ = LoadTrailerButtonAsync();
+
             if (_args.Type == "movie" || videos.Count == 0)
             {
                 (App.RootFrame?.Content as ShellPage)?.SetEpisodeActionsVisible(false);
                 PlayButton.Visibility = Visibility.Visible;
-                ImdbTrailerButton.Visibility =
-                    string.IsNullOrWhiteSpace(_meta.Id)
-                        ? Visibility.Collapsed
-                        : Visibility.Visible;
-                ImdbTrailerButton.IsEnabled = !string.IsNullOrWhiteSpace(
-                    AppServices.Settings.TmdbApiKey);
-                ImdbTrailerButton.Content = ImdbTrailerButton.IsEnabled
-                    ? "View trailer"
-                    : "\uD83D\uDD12 View trailer";
                 PlayButton.Focus(FocusState.Programmatic);
                 return;
             }
@@ -254,6 +258,67 @@ namespace Xamlio.Views
             (App.RootFrame?.Content as ShellPage)?.SetEpisodeActionsVisible(true);
             SeasonPicker.SelectedIndex = FindInitialSeasonIndex(seasonKeys);
             SeasonPicker.Focus(FocusState.Programmatic);
+        }
+
+        private async Task LoadTrailerButtonAsync()
+        {
+            if (_meta == null || string.IsNullOrWhiteSpace(_meta.Id))
+                return;
+
+            if (string.IsNullOrWhiteSpace(AppServices.Settings.TmdbApiKey))
+            {
+                ImdbTrailerButton.IsEnabled = false;
+                ImdbTrailerButton.Content = "🔒 View trailer";
+                TrailerStatus.Text = "Add a TMDB API key in Settings to enable trailers.";
+                TrailerStatus.Visibility = Visibility.Visible;
+                return;
+            }
+
+            try
+            {
+                var videoIds = await AppServices.GetTmdbTrailerYoutubeIdsAsync(_meta.Id);
+                if (videoIds != null && videoIds.Count > 0)
+                {
+                    _trailerVideoIds = videoIds;
+                    ImdbTrailerButton.Tag = videoIds[0];
+                    ImdbTrailerButton.IsEnabled = true;
+                    ImdbTrailerButton.Content = "View trailer";
+                    TrailerStatus.Text = "";
+                    TrailerStatus.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    ImdbTrailerButton.IsEnabled = false;
+                    ImdbTrailerButton.Content = "View trailer unavailable";
+                    TrailerStatus.Text = "No YouTube trailer was found.";
+                    TrailerStatus.Visibility = Visibility.Visible;
+                }
+            }
+            catch (Exception ex)
+            {
+                ImdbTrailerButton.IsEnabled = false;
+                ImdbTrailerButton.Content = "View trailer unavailable";
+                TrailerStatus.Text = "Trailer lookup failed: " + ex.Message;
+                TrailerStatus.Visibility = Visibility.Visible;
+                AppLog.WriteLine(
+                    "[TMDBTrailer] button lookup failed, imdbId=" +
+                    (_meta?.Id ?? "") + ", exception=" +
+                    ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
+        private void ImdbTrailerButton_Click(object sender, RoutedEventArgs e)
+        {
+            var videoId = ImdbTrailerButton.Tag as string;
+            if (string.IsNullOrWhiteSpace(videoId))
+                return;
+
+            Frame.Navigate(typeof(TrailerPage), new TrailerArgs
+            {
+                VideoId = videoId,
+                VideoIds = _trailerVideoIds,
+                Title = _meta?.Name
+            });
         }
 
         private int FindInitialSeasonIndex(List<int> seasonKeys)
@@ -463,72 +528,10 @@ namespace Xamlio.Views
                     VideoId = _meta.Id,
                     MetaId = _meta.Id,
                     Title = _meta.Name,
+                    TitleLogoUrl = GetTitleLogoUrl(_meta.Id),
                     Background = _meta.Background,
                     WatchStatus = ""
                 });
-        }
-
-        private async void ImdbTrailerButton_Click(
-            object sender,
-            RoutedEventArgs e)
-        {
-            if (_meta == null || string.IsNullOrWhiteSpace(_meta.Id))
-                return;
-
-            ImdbTrailerButton.IsEnabled = false;
-            ImdbTrailerButton.Content = "Loading trailer...";
-            TrailerStatus.Text = "";
-            TrailerStatus.Visibility = Visibility.Collapsed;
-            try
-            {
-                AppLog.WriteLine(
-                    "[TMDBTrailer] detail button requested, imdbId=" + _meta.Id);
-                var youtubeId = await AppServices.GetTmdbTrailerYoutubeIdAsync(
-                    _meta.Id);
-                var playback = await YoutubeResolver.ResolveAsync(youtubeId);
-                if (playback == null || !playback.IsPlayable)
-                {
-                    var reason = playback?.Error ??
-                        "TMDB did not return a playable YouTube trailer.";
-                    TrailerStatus.Text = "Trailer unavailable: " + reason;
-                    TrailerStatus.Visibility = Visibility.Visible;
-                    AppLog.WriteLine(
-                        "[TMDBTrailer] detail button failed, imdbId=" +
-                        _meta.Id + ", reason=" + reason);
-                    return;
-                }
-
-                ShellPage.ShowPlayer(new PlayerArgs
-                {
-                    Url = playback.VideoUrl,
-                    AudioUrl = playback.AudioUrl,
-                    IsTrailer = true,
-                    VideoId = _meta.Id,
-                    Type = _args.Type,
-                    MetaId = _meta.Id,
-                    Title = _meta.Name,
-                    Background = _detailBackground ?? _meta.Background,
-                    AddonName = "TMDB trailers",
-                    StreamTitle = "TMDB trailer",
-                    Subtitles = new List<Subtitle>()
-                });
-            }
-            catch (Exception ex)
-            {
-                TrailerStatus.Text = "Trailer failed: " + ex.Message;
-                TrailerStatus.Visibility = Visibility.Visible;
-                AppLog.WriteLine(
-                    "[TMDBTrailer] detail button exception, imdbId=" +
-                    _meta.Id + ": " + ex.Message);
-            }
-            finally
-            {
-                ImdbTrailerButton.IsEnabled = !string.IsNullOrWhiteSpace(
-                    AppServices.Settings.TmdbApiKey);
-                ImdbTrailerButton.Content = ImdbTrailerButton.IsEnabled
-                    ? "View trailer"
-                    : "\uD83D\uDD12 View trailer";
-            }
         }
 
         private void ResetRatingButtons()
@@ -849,6 +852,7 @@ namespace Xamlio.Views
                     VideoId = video.Id,
                     MetaId = _meta.Id,
                     Title = title,
+                    TitleLogoUrl = GetTitleLogoUrl(_meta.Id),
                     ShowTitle = _meta.Name,
                     EpisodeTitle = video.DisplayTitle,
                     EpisodeThumbnail = row?.CurrentThumbnailUrl ??
@@ -947,7 +951,8 @@ namespace Xamlio.Views
 
         private void ReminderButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_meta == null || string.IsNullOrWhiteSpace(_meta.Id))
+            if (!AppServices.Settings.CalendarEnabled ||
+                _meta == null || string.IsNullOrWhiteSpace(_meta.Id))
                 return;
 
             if (ReleaseReminderService.IsReminderSet(_meta.Id))

@@ -247,6 +247,14 @@ namespace Xamlio
             if (app == null)
                 return;
 
+            if (!AppServices.Settings.CalendarEnabled)
+            {
+                AppLog.WriteLine(
+                    "[Toast] Ignored release reminder activation because " +
+                    "calendar and release reminders are disabled.");
+                return;
+            }
+
             AppLog.WriteLine(
                 "[Toast] Argument: " + (argument ?? "<null>") + ".");
             var navigation = ParseToastNavigation(argument);

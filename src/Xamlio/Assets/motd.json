@@ -1,7 +1,7 @@
 {
-  "id": "github-preview-2026-12-20",
+  "id": "github-preview-2026-12-28",
   "title": "What’s new in Xamlio",
-  "text": "Improved YouTube trailer playback with audio support and clearer error messages.\nAdded Like, Love, and Library buttons to movie and series pages.\nAdded previous/next episode navigation from the stream page.\nAdded a custom smart search keyboard with suggestions.\nAdded TMDB artwork, trailers, episode images, and attribution.\nImproved Xbox controller navigation and replaced controller icons.\nAdded volume boost up to 200%, memory diagnostics, and playback stability improvements.\nAdded addon management and expanded Settings controls.",
+  "text": "YouTube trailers now play in-app with Watch as guest support, optional signed-in profiles, clearer errors, and automatic fallback to another TMDB trailer when needed.\nImproved video and audio playback, buffering, graphics recovery, memory diagnostics, and volume controls.\nAdded Like, Love, and Library controls to movie and series pages.\nAdded previous/next episode navigation and improved episode artwork.\nAdded a custom smart search keyboard with suggestions and better Xbox controller navigation.\nAdded addon management, calendar and release-reminder controls, TMDB attribution, and expanded Settings.",
   "imageUrl": "https://raw.githubusercontent.com/Gurrman375/Xamlio/main/src/Xamlio/Assets/motd-memory-update.png",
   "imageAlt": "Xamlio icon beside a RAM module showing expanded video-player memory"
 }

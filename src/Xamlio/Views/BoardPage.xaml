@@ -176,7 +176,7 @@
                 ScrollViewer.VerticalScrollMode="Disabled" />
 
             <ProgressRing
-                x:Name="Loading"
+                x:Name="LoadingIndicator"
                 Grid.RowSpan="5"
                 Width="64"
                 Height="64"

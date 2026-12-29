@@ -161,12 +161,42 @@
                 <TextBlock
                     Foreground="{StaticResource MutedTextBrush}"
                     TextWrapping="Wrap"
-                    Text="A TMDB API key enables improved show and movie backgrounds, episode stills, and trailer lookup from the movie page. Trailers are resolved from TMDB's YouTube result and played by Xamlio. Leave blank to use metadata addon artwork; the trailer button will remain locked." />
+                    Text="A TMDB API key enables improved show and movie backgrounds, episode stills, and trailer lookup from movie and series pages. Trailers are resolved from TMDB's YouTube result and played by Xamlio. Leave blank to use metadata addon artwork; the trailer button will remain locked." />
 
                 <TextBlock
                     x:Name="TmdbStatus"
                     Foreground="{StaticResource MutedTextBrush}"
                     TextWrapping="Wrap" />
+
+                <TextBlock
+                    Text="YouTube trailers"
+                    Style="{StaticResource SectionHeaderStyle}" />
+
+                <Button
+                    x:Name="YouTubeLoginButton"
+                    Content="Sign in / check YouTube"
+                    HorizontalAlignment="Left"
+                    Click="YouTubeLogin_Click" />
+
+                <Button
+                    x:Name="YouTubeLogoutButton"
+                    Content="Sign out of YouTube"
+                    HorizontalAlignment="Left"
+                    IsEnabled="False"
+                    Click="YouTubeLogout_Click" />
+
+                <ComboBox
+                    x:Name="YouTubeProfile"
+                    Header="YouTube profile"
+                    Width="300"
+                    IsEnabled="False"
+                    SelectionChanged="YouTubeProfile_SelectionChanged" />
+
+                <TextBlock
+                    x:Name="YouTubeLoginStatus"
+                    Foreground="{StaticResource MutedTextBrush}"
+                    TextWrapping="Wrap"
+                    Text="Sign in here to reuse your YouTube account when playing trailers. The sign-in is stored by WebView2 on this device." />
 
                 <ToggleSwitch
                     x:Name="BlurUnwatchedEpisodeImages"
@@ -275,6 +305,16 @@
                 <TextBlock
                     Text="Calendar &amp; notifications"
                     Style="{StaticResource SectionHeaderStyle}" />
+
+                <ToggleSwitch
+                    x:Name="CalendarEnabled"
+                    Header="Show Calendar and release reminders"
+                    Toggled="CalendarEnabled_Toggled" />
+
+                <TextBlock
+                    Foreground="{StaticResource MutedTextBrush}"
+                    TextWrapping="Wrap"
+                    Text="Turn this off to hide the Calendar tab and disable release reminders, scheduled notifications, and test notifications. Saved reminders are kept." />
 
                 <ToggleSwitch
                     x:Name="ReleaseReminders"

@@ -36,7 +36,6 @@ namespace Xamlio.Views
             new ObservableCollection<string>();
 
         private CancellationTokenSource _loadCts;
-        private bool _streamsReceived;
         private readonly DispatcherTimer _gamepadTimer;
         private bool _xButtonHeld;
         private bool _yButtonHeld;
@@ -84,6 +83,9 @@ namespace Xamlio.Views
 
             _args = (StreamsArgs)e.Parameter;
             Header.Text = _args.Title ?? "";
+            LoadTitleLogo();
+            EpisodeWatchStatus.Visibility = Visibility.Collapsed;
+            SetStreamWatchHint(false);
             if (string.Equals(_args.Type, "series", StringComparison.OrdinalIgnoreCase))
             {
                 SetEpisodePreview(
@@ -100,13 +102,12 @@ namespace Xamlio.Views
             if (!string.IsNullOrWhiteSpace(_args.WatchStatus))
             {
                 EpisodeWatchStatus.Text = _args.WatchStatus;
-                EpisodeWatchStatus.Visibility = Visibility.Visible;
             }
             else
             {
                 EpisodeWatchStatus.Text = "Not watched";
-                EpisodeWatchStatus.Visibility = Visibility.Visible;
             }
+            UpdateStreamWatchHint();
 
             _backgrounds = await AppServices.GetTmdbBackgroundsAsync(
                 _args.MetaId, _args.Background);
@@ -127,10 +128,12 @@ namespace Xamlio.Views
             SourceFilter.SelectedIndex = 0;
             SourceFilter.IsTabStop = false;
             StreamList.IsTabStop = false;
-            _streamsReceived = false;
+            StreamList.Visibility = Visibility.Collapsed;
 
-            Loading.IsActive = true;
-            Loading.Visibility = Visibility.Visible;
+            AddonLoadingPanel.Visibility = Visibility.Visible;
+            AddonLoadingText.Text = "Preparing addons (0/0)";
+            AddonProgressBar.Maximum = 1;
+            AddonProgressBar.Value = 0;
 
             try
             {
@@ -140,43 +143,34 @@ namespace Xamlio.Views
 
                 await LoadEpisodeWatchStateAsync();
 
-                IProgress<List<Stream>> progress =
-                    new Progress<List<Stream>>(batch =>
+                IProgress<AddonStreamProgress> progress =
+                    new Progress<AddonStreamProgress>(status =>
                     {
-                        foreach (var stream in batch)
-                        {
-                            _allStreams.Add(stream);
-
-                            var source =
-                                string.IsNullOrWhiteSpace(stream.AddonName)
-                                    ? "Unknown"
-                                    : stream.AddonName;
-
-                            if (!_sources.Contains(source))
-                                _sources.Add(source);
-                        }
-
-                        ApplyStreamFilter();
-                        UpdateStreamStatus();
-                        UpdateStreamWarningVisibility();
-
-                        if (!_streamsReceived && _visibleStreams.Count > 0)
-                        {
-                            _streamsReceived = true;
-                            SourceFilter.IsTabStop = true;
-                            StreamList.IsTabStop = true;
-
-                            _ = Dispatcher.RunAsync(
-                                CoreDispatcherPriority.Normal,
-                                FocusFirstStream);
-                        }
+                        var total = Math.Max(1, status.Total);
+                        AddonProgressBar.Maximum = total;
+                        AddonProgressBar.Value = Math.Min(status.Current, total);
+                        AddonLoadingText.Text =
+                            (status.AddonName ?? "Loading addon") +
+                            " (" + status.Current + "/" + status.Total + ")";
                     });
 
-                await AppServices.Addons.GetStreamsIncrementalAsync(
+                var loadedStreams = await AppServices.Addons.GetStreamsWithProgressAsync(
                     _args.Type,
                     _args.VideoId,
                     progress,
                     _loadCts.Token);
+
+                _allStreams.AddRange(loadedStreams);
+                foreach (var stream in _allStreams)
+                {
+                    var source =
+                        string.IsNullOrWhiteSpace(stream.AddonName)
+                            ? "Unknown"
+                            : stream.AddonName;
+
+                    if (!_sources.Contains(source))
+                        _sources.Add(source);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -189,8 +183,8 @@ namespace Xamlio.Views
             }
             finally
             {
-                Loading.IsActive = false;
-                Loading.Visibility = Visibility.Collapsed;
+                AddonLoadingPanel.Visibility = Visibility.Collapsed;
+                StreamList.Visibility = Visibility.Visible;
             }
 
             ApplyStreamFilter();
@@ -199,7 +193,6 @@ namespace Xamlio.Views
 
             if (_visibleStreams.Count > 0)
             {
-                _streamsReceived = true;
                 SourceFilter.IsTabStop = true;
                 StreamList.IsTabStop = true;
                 FocusFirstStream();
@@ -211,6 +204,7 @@ namespace Xamlio.Views
             _gamepadTimer.Stop();
             _loadCts?.Cancel();
             EpisodeNavigationSideMenu.IsPaneOpen = false;
+            SetStreamWatchHint(false);
             base.OnNavigatedFrom(e);
         }
 
@@ -235,70 +229,7 @@ namespace Xamlio.Views
 
             if (isYouTube)
             {
-                var youtubePlayback = await YoutubeResolver.ResolveAsync(
-                    stream.YtId);
-                if (youtubePlayback?.IsPlayable == true)
-                {
-                    ShellPage.ShowPlayer(new PlayerArgs
-                    {
-                        Url = youtubePlayback.VideoUrl,
-                        AudioUrl = youtubePlayback.AudioUrl,
-                        IsTrailer = true,
-                        VideoId = _args.VideoId,
-                        Type = _args.Type,
-                        MetaId = _args.MetaId,
-                        Title = _args.Title,
-                        Background = GetCurrentBackground(),
-                        AddonName = stream.AddonName,
-                        AddonUrl = stream.AddonUrl,
-                        StreamTitle = stream.Label,
-                        Subtitles = new List<Subtitle>()
-                    });
-                    return;
-                }
-
-                AppLog.WriteLine(
-                    "[YouTube] YoutubeExplode could not resolve stream; " +
-                    "trying TMDB trailer fallback, ytId=" +
-                    (stream.YtId ?? ""));
-
-                // For series episodes, VideoId is the episode IMDb id. The
-                // title trailer belongs to the parent title, so use MetaId.
-                var trailerImdbId = string.Equals(
-                    _args.Type,
-                    "series",
-                    StringComparison.OrdinalIgnoreCase)
-                    ? _args.MetaId
-                    : _args.VideoId;
-                var tmdbYoutubeId = await AppServices
-                    .GetTmdbTrailerYoutubeIdAsync(trailerImdbId);
-                var tmdbPlayback = await YoutubeResolver.ResolveAsync(
-                    tmdbYoutubeId);
-
-                if (tmdbPlayback?.IsPlayable == true)
-                {
-                    ShellPage.ShowPlayer(new PlayerArgs
-                    {
-                        Url = tmdbPlayback.VideoUrl,
-                        AudioUrl = tmdbPlayback.AudioUrl,
-                        IsTrailer = true,
-                        VideoId = _args.VideoId,
-                        Type = _args.Type,
-                        MetaId = _args.MetaId,
-                        Title = _args.Title,
-                        Background = GetCurrentBackground(),
-                        AddonName = "TMDB trailers",
-                        AddonUrl = stream.AddonUrl,
-                        StreamTitle = "TMDB trailer",
-                        Subtitles = new List<Subtitle>()
-                    });
-                    return;
-                }
-
-                AppLog.WriteLine(
-                    "[TMDBTrailer] stream failed: no playable YouTube stream, " +
-                    "imdbId=" + (trailerImdbId ?? "") +
-                    ", ytId=" + (stream.YtId ?? ""));
+                AppLog.WriteLine("[YouTube] trailer playback is disabled");
                 return;
             }
 
@@ -601,6 +532,7 @@ namespace Xamlio.Views
                     VideoId = video.Id,
                     MetaId = _args.MetaId,
                     Title = title,
+                    TitleLogoUrl = _args.TitleLogoUrl,
                     ShowTitle = showTitle,
                     EpisodeTitle = video.DisplayTitle,
                     EpisodeThumbnail = thumbnail,
@@ -644,6 +576,7 @@ namespace Xamlio.Views
                 string.IsNullOrWhiteSpace(_args?.MetaId) ||
                 !AppServices.Settings.IsLoggedIn)
             {
+                UpdateStreamWatchHint();
                 return;
             }
 
@@ -674,6 +607,7 @@ namespace Xamlio.Views
             catch (Exception)
             {
                 // Stream loading can continue even if watch state cannot be loaded.
+                UpdateStreamWatchHint();
             }
         }
 
@@ -746,10 +680,39 @@ namespace Xamlio.Views
                 : inProgress
                     ? "In progress"
                     : "Not watched";
-            EpisodeWatchStatus.Visibility = Visibility.Visible;
             MarkWatchedButtonText.Text = isWatched
                 ? "Mark as unwatched"
                 : "Mark as watched";
+            UpdateStreamWatchHint();
+        }
+
+        private void UpdateStreamWatchHint()
+        {
+            var isSeries = string.Equals(
+                _args?.Type,
+                "series",
+                StringComparison.OrdinalIgnoreCase);
+            var canToggle = isSeries &&
+                AppServices.Settings.IsLoggedIn &&
+                _libraryItem != null;
+
+            SetStreamWatchHint(isSeries, canToggle);
+        }
+
+        private void SetStreamWatchHint(bool visible)
+        {
+            SetStreamWatchHint(visible, false);
+        }
+
+        private void SetStreamWatchHint(bool visible, bool canToggle)
+        {
+            var status = EpisodeWatchStatus.Text;
+            var action = MarkWatchedButtonText.Text;
+            (App.RootFrame?.Content as ShellPage)?.SetStreamWatchHint(
+                visible,
+                canToggle,
+                status,
+                action);
         }
 
         private async Task LoadEpisodePreviewAsync()
@@ -843,6 +806,78 @@ namespace Xamlio.Views
                 "No episode description available.";
             _episodePreviewThumbnail = thumbnail;
             ApplyEpisodePreviewImage();
+        }
+
+        private void ResetTitleLogo()
+        {
+            TitleLogo.Source = null;
+            TitleLogo.Visibility = Visibility.Collapsed;
+            Header.Visibility = Visibility.Visible;
+        }
+
+        private void LoadTitleLogo()
+        {
+            ResetTitleLogo();
+
+            var logoUrl = !string.IsNullOrWhiteSpace(_args?.TitleLogoUrl)
+                ? _args.TitleLogoUrl
+                : GetTitleLogoUrl(_args?.MetaId);
+            if (string.IsNullOrWhiteSpace(logoUrl))
+                return;
+
+            try
+            {
+                TitleLogo.Source = new BitmapImage(new Uri(logoUrl));
+                TitleLogo.Visibility = Visibility.Visible;
+                AppLog.WriteLine(
+                    "[Streams][Logo] loading title logo, id=" +
+                    (_args?.MetaId ?? ""));
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[Streams][Logo] unable to create source: " +
+                    ex.Message);
+                ResetTitleLogo();
+            }
+        }
+
+        private static string GetTitleLogoUrl(string mediaId)
+        {
+            if (string.IsNullOrWhiteSpace(mediaId))
+                return null;
+
+            var imdbId = mediaId.Trim();
+            if (imdbId.StartsWith("tt", StringComparison.OrdinalIgnoreCase) &&
+                imdbId.All(char.IsLetterOrDigit))
+            {
+                return "https://images.metahub.space/logo/medium/" +
+                    Uri.EscapeDataString(imdbId) + "/img";
+            }
+
+            return null;
+        }
+
+        private void TitleLogo_ImageOpened(
+            object sender,
+            RoutedEventArgs e)
+        {
+            Header.Visibility = Visibility.Collapsed;
+            TitleLogo.Visibility = Visibility.Visible;
+            AppLog.WriteLine(
+                "[Streams][Logo] loaded title logo, id=" +
+                (_args?.MetaId ?? ""));
+        }
+
+        private void TitleLogo_ImageFailed(
+            object sender,
+            ExceptionRoutedEventArgs e)
+        {
+            ResetTitleLogo();
+            AppLog.WriteLine(
+                "[Streams][Logo] failed, using title text, id=" +
+                (_args?.MetaId ?? "") + ", error=" +
+                (e.ErrorMessage ?? "unknown"));
         }
 
         private void ApplyEpisodePreviewImage()
@@ -1073,6 +1108,8 @@ namespace Xamlio.Views
 
         public bool NotPlayableTorrent { get; }
 
+        public bool IsEnabled => !StreamResolver.IsYouTube(Stream);
+
         public bool IsExternalLink =>
             !StreamResolver.IsDirect(Stream) &&
             Uri.TryCreate(Stream.ExternalUrl, UriKind.Absolute, out var externalUri) &&
@@ -1096,7 +1133,7 @@ namespace Xamlio.Views
                     return "Not playable torrent";
 
                 if (StreamResolver.IsYouTube(Stream))
-                    return "View trailer";
+                    return "Trailer playback disabled";
 
                 if (StreamResolver.IsDirect(Stream))
                     return "Works great with player";
@@ -1116,7 +1153,7 @@ namespace Xamlio.Views
                     return new SolidColorBrush(Colors.Red);
 
                 if (StreamResolver.IsYouTube(Stream))
-                    return new SolidColorBrush(Colors.DeepSkyBlue);
+                    return new SolidColorBrush(Colors.Gray);
 
                 if (StreamResolver.IsDirect(Stream))
                     return new SolidColorBrush(Colors.Green);

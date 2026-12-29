@@ -33,6 +33,125 @@
         </Border>
 
         <Border
+            x:Name="PlayerControlHints"
+            Margin="24,64,24,0"
+            Padding="14,10"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Background="#DD1B1A2E"
+            CornerRadius="4"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+            <StackPanel Spacing="6">
+                <TextBlock
+                    FontSize="16"
+                    FontWeight="SemiBold"
+                    Text="Player controls" />
+
+                <Grid ColumnSpacing="24" RowSpacing="5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_A.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Play / pause" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_B.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Back" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_X.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Volume -5%" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_Y.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Volume +5%" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_LB.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Previous chapter" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_RB.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Next chapter" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_LT.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Seek backward" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_RT.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Seek forward" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <Border
+                        Width="30"
+                        Height="30"
+                        Padding="2"
+                        Background="#88B8B8B8"
+                        CornerRadius="15">
+                        <Image Source="ms-appx:///Assets/XboxSeriesX_Dpad.png"
+                               Width="26"
+                               Height="26"
+                               Stretch="Uniform" />
+                    </Border>
+                    <Image Source="ms-appx:///Assets/XboxSeriesX_Left_Stick.png"
+                           Width="26"
+                           Height="26"
+                           Stretch="Uniform" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Foreground="{StaticResource MutedTextBrush}"
+                        Text="Move through the controls" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border
             x:Name="VolumeOverlay"
             Margin="24"
             Padding="14,8"
@@ -187,7 +306,8 @@
                     <Button.Flyout>
                         <MenuFlyout
                             x:Name="AudioMenu"
-                            Opening="AudioMenu_Opening" />
+                            Opening="AudioMenu_Opening"
+                            Closed="PopupFlyout_Closed" />
                     </Button.Flyout>
                 </Button>
 
@@ -200,7 +320,8 @@
                     <Button.Flyout>
                         <Flyout
                             x:Name="VolumeFlyout"
-                            Opening="VolumeFlyout_Opening">
+                            Opening="VolumeFlyout_Opening"
+                            Closed="PopupFlyout_Closed">
                             <StackPanel
                                 Width="280"
                                 Padding="12"
@@ -230,7 +351,8 @@
                     <Button.Flyout>
                         <MenuFlyout
                             x:Name="SubtitleMenu"
-                            Opening="SubtitleMenu_Opening" />
+                            Opening="SubtitleMenu_Opening"
+                            Closed="PopupFlyout_Closed" />
                     </Button.Flyout>
                 </Button>
 
@@ -249,7 +371,8 @@
                     <Button.Flyout>
                         <MenuFlyout
                             x:Name="ChapterMenu"
-                            Opening="ChapterMenu_Opening" />
+                            Opening="ChapterMenu_Opening"
+                            Closed="PopupFlyout_Closed" />
                     </Button.Flyout>
                 </Button>
 

@@ -180,16 +180,28 @@ namespace Xamlio.Views
 
         private void SearchPage_Loaded(object sender, RoutedEventArgs e)
         {
-            Dispatcher.RunAsync(
-                CoreDispatcherPriority.Low,
-                RestoreCurrentSelection);
+            _ = RestoreCurrentSelectionOnDispatcherAsync();
         }
 
         private void SearchList_Loaded(object sender, RoutedEventArgs e)
         {
-            Dispatcher.RunAsync(
-                CoreDispatcherPriority.Low,
-                RestoreCurrentSelection);
+            _ = RestoreCurrentSelectionOnDispatcherAsync();
+        }
+
+        private async Task RestoreCurrentSelectionOnDispatcherAsync()
+        {
+            try
+            {
+                await Dispatcher.RunAsync(
+                    CoreDispatcherPriority.Low,
+                    RestoreCurrentSelection);
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine(
+                    "[Search] Focus restoration failed: " +
+                    ex.GetType().Name + ": " + ex.Message);
+            }
         }
 
         private void SearchPage_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -750,7 +762,7 @@ namespace Xamlio.Views
             _loaded = true;
             _rows.Clear();
             Message.Visibility = Visibility.Collapsed;
-            Loading.IsActive = true;
+            LoadingIndicator.IsActive = true;
 
             try
             {
@@ -798,8 +810,8 @@ namespace Xamlio.Views
             {
                 if (id == _searchId)
                 {
-                    Loading.IsActive = false;
-                    Loading.Visibility = Visibility.Collapsed;
+                    LoadingIndicator.IsActive = false;
+                    LoadingIndicator.Visibility = Visibility.Collapsed;
                     SetSuggestionVisibility(false);
                 }
             }

@@ -39,6 +39,12 @@ namespace Xamlio.Views
             base.OnNavigatedTo(e);
             RequiresPointer = Windows.UI.Xaml.Controls.RequiresPointer.Never;
             App.SetPointerInputEnabled(false);
+            if (!AppServices.Settings.CalendarEnabled)
+            {
+                Frame.Navigate(typeof(BoardPage));
+                return;
+            }
+
             _entries = ReleaseReminderService.GetCalendarEntries();
             Render();
             MonthButton.Focus(FocusState.Programmatic);

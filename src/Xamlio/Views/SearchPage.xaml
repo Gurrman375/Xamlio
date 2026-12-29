@@ -187,7 +187,7 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <ProgressRing x:Name="Loading"
+        <ProgressRing x:Name="LoadingIndicator"
                       Grid.Row="1"
                       Width="64"
                       Height="64"

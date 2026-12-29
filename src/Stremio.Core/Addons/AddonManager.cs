@@ -42,6 +42,14 @@ namespace Stremio.Core.Addons
         }
     }
 
+    public class AddonStreamProgress
+    {
+        public string AddonName { get; set; }
+        public int Current { get; set; }
+        public int Total { get; set; }
+        public bool Succeeded { get; set; }
+    }
+
     // Holds the installed addons and fans requests out to every addon that supports them,
     // the same way the official Stremio clients do.
     public class AddonManager
@@ -211,6 +219,63 @@ namespace Stremio.Core.Addons
                 });
 
             await Task.WhenAll(tasks);
+
+            return allStreams;
+        }
+
+        public async Task<List<Stream>> GetStreamsWithProgressAsync(
+            string type,
+            string id,
+            IProgress<AddonStreamProgress> progress,
+            CancellationToken ct = default(CancellationToken))
+        {
+            var addons = Addons
+                .Where(a => a.Supports("stream", type, id))
+                .ToList();
+            var allStreams = new List<Stream>();
+
+            progress?.Report(new AddonStreamProgress
+            {
+                AddonName = addons.Count == 0
+                    ? "No supported addons"
+                    : "Preparing addons",
+                Current = 0,
+                Total = addons.Count,
+                Succeeded = true
+            });
+
+            for (var index = 0; index < addons.Count; index++)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var addon = addons[index];
+                var addonName = string.IsNullOrWhiteSpace(addon.Manifest?.Name)
+                    ? addon.BaseUrl
+                    : addon.Manifest.Name;
+                var succeeded = false;
+                List<Stream> streams = new List<Stream>();
+
+                try
+                {
+                    streams = await _client
+                        .GetStreamsAsync(addon, type, id, ct)
+                        .ConfigureAwait(false) ?? new List<Stream>();
+                    allStreams.AddRange(streams);
+                    succeeded = true;
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    // One failing addon should not stop the remaining addons.
+                }
+
+                progress?.Report(new AddonStreamProgress
+                {
+                    AddonName = addonName,
+                    Current = index + 1,
+                    Total = addons.Count,
+                    Succeeded = succeeded
+                });
+            }
 
             return allStreams;
         }
